@@ -1,26 +1,68 @@
 # Sunmeat.Synapse
 
-**Один API. Безліч моделей ШІ.**
+[![Sunmeat.Synapse](https://raw.githubusercontent.com/sunmeat/synapse/main/docs/synapse.png)](https://github.com/sunmeat/synapse)
 
-Запланований універсальний інструментарій .NET для інтеграції ШІ та маршрутизації моделей, сумісний з абстракціями Microsoft.Extensions.AI та незалежними хмарними й локальними провайдерами.
+**Один API для хмарних і локальних моделей.**
 
-[![Статус](https://img.shields.io/badge/status-in%20development-lightgrey)](https://github.com/sunmeat/synapse)
-[![Підтримати розробку](https://img.shields.io/badge/Support_development-EA4AAA?logo=githubsponsors&logoColor=white)](https://sunmeat.dev/support)
+Synapse об'єднує хмарні та локальні AI-моделі в одному API для .NET. Використовуйте вбудовані HTTP-адаптери або власний `IChatClient`, визначайте дозволені напрямки передавання запитів і застосовуйте бюджет на рівні програми.
 
 [English](https://github.com/sunmeat/synapse/blob/main/README.md)
 
-## Статус проєкту
+## Встановлення
 
-Проєкт перебуває на етапі розробки. Перший запланований стабільний реліз — **1.0.0**, з ліцензією MIT. Пакет ще не опубліковано на NuGet. Публічний API, підтримувані платформи й можливості буде задокументовано після реалізації та перевірки.
+Версія **1.0.0** доступна як локальний артефакт збірки для перевірки. Один пакет `Sunmeat.Synapse` містить маршрутизацію, вбудовані адаптери, інтеграцію з DI та тестові двійники.
 
-## Заплановані можливості
+```bash
+dotnet pack src/Sunmeat.Synapse -c Release -o artifacts
+dotnet add package Sunmeat.Synapse --version 1.0.0 --source /absolute/path/to/artifacts
+```
 
-- Єдиний API для хмарних і локальних чат-моделей, потокових відповідей та embeddings.
-- Незалежні адаптери провайдерів, маршрутизація з урахуванням можливостей моделей і явні політики fallback.
-- Структуровані відповіді, виклики інструментів, шаблони промптів, добровільне кешування й контроль приватності.
-- Облік токенів та оцінюваної вартості, контроль бюджету й тестові реалізації без платних API-запитів.
+Якщо джерело NuGet уже містить пакет, виконайте `dotnet add package Sunmeat.Synapse --version 1.0.0`. Абстракції Microsoft для AI та DI встановлюються як звичайні залежності NuGet. SDK провайдерів, шлюз і база даних не потрібні.
 
-Це цілі розробки, а не перелік уже реалізованих функцій.
+## Швидкий старт без мережі
+
+```csharp
+using Microsoft.Extensions.AI;
+using Sunmeat.Synapse;
+using Sunmeat.Synapse.Testing;
+
+using var fixture = new ScriptedChatClient((_, _, _) =>
+    Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Hello from an offline fixture."))));
+
+await using var ai = Synapse.FromChatClient(fixture);
+Console.WriteLine(await ai.AskAsync("Hello!"));
+```
+
+Запустіть той самий приклад командою `dotnet run --project examples/QuickStart`. У прикладі використано тестовий двійник.
+
+## Провайдери
+
+| Адаптер | Текст | Потік | Ембеддинги | Перевірка |
+| --- | --- | --- | --- | --- |
+| OpenAI Chat Completions | Так | SSE | Явно задана модель | Офлайн-фікстури |
+| Anthropic Messages | Так | SSE | — | Офлайн-фікстури |
+| Gemini Developer API | Так | SSE | — | Офлайн-фікстури |
+| Нативний API Ollama | Так | NDJSON | Явно задана модель | Офлайн-фікстури |
+| OpenAI-сумісний | Сумісна текстова схема | Сумісний SSE | Сумісна схема ембеддингів | Загальні офлайн-фікстури |
+
+Почніть із `Synapse.Create().UseOpenAI(alias, apiKey, model)` або використайте `UseAnthropic`, `UseGemini`, `UseOllama` чи `UseOpenAICompatible`. Для кількох псевдонімів викличте `Default(alias)`. Ідентифікатори моделей та облікові дані задавайте явно. Вбудовані адаптери не запускають і не встановлюють моделі Ollama.
+
+## Маршрутизація та політики програми
+
+- `Explain` показує доступні маршрути серед явно вибраних псевдонімів. `LocalOnly` і список дозволених моделей перевіряються до мережевого запиту.
+- `ChatAsync` повертає вибрану модель, відповідь і спроби. Повторні спроби й резервні маршрути потрібно дозволяти явно. Для викликів інструментів і продовження запиту повтори вимкнено. Потік використовує один маршрут.
+- `UsdBudget` резервує задану суму в доларах США для одночасних запитів. Якщо є лічильники токенів і ціни від програми, бюджет уточнює витрати. За невідомого використання чи переривання враховується резерв. Фактичний рахунок провайдера може перевищити резерв.
+- `AskJsonAsync` розбирає й перевіряє JSON локально. `ConversationSession` зберігає обмежену історію в пам'яті, а `PromptTemplate` виконує буквальну підстановку змінних.
+- Для розширених можливостей провайдера передайте власний `IChatClient`. Для явного циклу інструментів використайте `ChatWithFunctionsAsync`, а для порівняння з перевіркою політики — `CompareAsync`. Метод `AsChatClient` надає інтерфейс Microsoft.Extensions.AI для маршрутизованих запитів. `AddSynapse` підтримує реєстрацію в DI.
+
+## Сумісність та обмеження
+
+Збірка охоплює .NET 8, 9, 10 та 11. Вбудовані адаптери обробляють текст. Нативні JSON-схеми, виклики інструментів у вбудованих адаптерах, зображення чи аудіо, окрема перевірка xAI, постійне зберігання бюджету, кеш відповідей і перегони моделей не входять до цієї збірки. Адаптери перевірено HTTP-фікстурами. Реальні облікові записи, локальні моделі та Native AOT потребують окремої перевірки.
+
+- [Технічний посібник](https://github.com/sunmeat/synapse/blob/main/docs/uk/guide.md)
+- [Перевірки випуску](https://github.com/sunmeat/synapse/blob/main/docs/release-checklist.md)
+- [Політика безпеки](https://github.com/sunmeat/synapse/blob/main/SECURITY.md)
+- [Ліцензія MIT](https://github.com/sunmeat/synapse/blob/main/LICENSE)
 
 ---
 

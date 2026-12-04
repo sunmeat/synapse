@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sunmeat.Synapse/Sunmeat.Synapse.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sunmeat.Synapse.Tests/Sunmeat.Synapse.Tests.csproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/QuickStart/QuickStart.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Sunmeat.Synapse.Benchmarks/Sunmeat.Synapse.Benchmarks.csproj" />
+  </Folder>
+</Solution>

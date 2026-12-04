@@ -1,5 +1,5 @@
 # Roadmap
 
-Sunmeat.Synapse is a planned library for unified AI API and model routing. The [README](README.md) describes the intended capabilities, including provider adapters, capability-aware routing, privacy, budgets and explicit fallback.
+Synapse has a working offline-verifiable core, text provider adapters, route policies, usage admission and single-package build. See the [README](https://github.com/sunmeat/synapse/blob/main/README.md) and [release checklist](https://github.com/sunmeat/synapse/blob/main/docs/release-checklist.md) for verified behavior and remaining release gates.
 
-Proposed milestones: define public contracts and scope; implement and test the core; verify compatibility, security and performance; prepare documentation and packaging for the first stable release. No release date or implemented capability is implied.
+Next steps include provider-native schema and tool support, opt-in exact response caching, broader offline security coverage and authorized live verification. Distributed budgets, advanced multimodal inputs, racing, an explicit xAI profile and retrieval are future work.

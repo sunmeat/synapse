@@ -1,26 +1,68 @@
 # Sunmeat.Synapse
 
+[![Sunmeat.Synapse](https://raw.githubusercontent.com/sunmeat/synapse/main/docs/synapse.png)](https://github.com/sunmeat/synapse)
+
 **One API. Every intelligence.**
 
-A planned unified AI integration and model-routing toolkit for .NET, compatible with Microsoft.Extensions.AI abstractions and independent cloud and local providers.
-
-[![Status](https://img.shields.io/badge/status-in%20development-lightgrey)](https://github.com/sunmeat/synapse)
-[![Support development](https://img.shields.io/badge/Support_development-EA4AAA?logo=githubsponsors&logoColor=white)](https://sunmeat.dev/support)
+Synapse brings cloud and local AI models into one .NET API. Use built-in HTTP adapters or an existing `IChatClient`, choose where prompts may go, and apply an application-side budget.
 
 [Українська](https://github.com/sunmeat/synapse/blob/main/README.uk.md)
 
-## Project status
+## Install
 
-The project is in development. The first planned stable release is **1.0.0**, with MIT licensing. No NuGet package has been published yet. The public API, supported platforms and features will be documented after implementation and verification.
+Version **1.0.0** is available as a local build artifact for review. The single `Sunmeat.Synapse` package includes routing, all built-in adapters, dependency injection and test doubles.
 
-## Planned capabilities
+```bash
+dotnet pack src/Sunmeat.Synapse -c Release -o artifacts
+dotnet add package Sunmeat.Synapse --version 1.0.0 --source /absolute/path/to/artifacts
+```
 
-- A unified API for cloud and local chat models, streaming and embeddings.
-- Independent provider adapters, capability-aware routing and explicit fallback policies.
-- Structured output, tool calling, prompt templates, opt-in caching and privacy controls.
-- Token and estimated cost tracking, budget enforcement and test doubles without paid API calls.
+When using a feed that already contains the package, run `dotnet add package Sunmeat.Synapse --version 1.0.0`. Microsoft AI and DI abstractions restore as ordinary NuGet dependencies. No provider SDK, gateway, or database is required.
 
-These are development goals, not claims of implemented functionality.
+## Offline quick start
+
+```csharp
+using Microsoft.Extensions.AI;
+using Sunmeat.Synapse;
+using Sunmeat.Synapse.Testing;
+
+using var fixture = new ScriptedChatClient((_, _, _) =>
+    Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Hello from an offline fixture."))));
+
+await using var ai = Synapse.FromChatClient(fixture);
+Console.WriteLine(await ai.AskAsync("Hello!"));
+```
+
+Run the same example with `dotnet run --project examples/QuickStart`. It uses an explicit test double.
+
+## Providers
+
+| Adapter | Text | Streaming | Embeddings | Verification |
+| --- | --- | --- | --- | --- |
+| OpenAI Chat Completions | Yes | SSE | Explicit embedding model | Offline fixtures |
+| Anthropic Messages | Yes | SSE | — | Offline fixtures |
+| Gemini Developer API | Yes | SSE | — | Offline fixtures |
+| Ollama native API | Yes | NDJSON | Explicit embedding model | Offline fixtures |
+| OpenAI-compatible | Compatible text schema | Compatible SSE | Compatible embeddings schema | Generic offline fixtures |
+
+Start with `Synapse.Create().UseOpenAI(alias, apiKey, model)` or use `UseAnthropic`, `UseGemini`, `UseOllama`, or `UseOpenAICompatible`. Call `Default(alias)` when configuring multiple aliases. Supply model IDs and credentials explicitly. Built-in adapters never start or install an Ollama model.
+
+## Routing and application policy
+
+- `Explain` shows which explicitly selected aliases are eligible. `LocalOnly` and the optional allowlist are evaluated before transport.
+- `ChatAsync` returns the chosen model, response, and attempts. Retry and fallback require explicit options and are disabled for tool and continuation calls. A stream stays on one route.
+- `UsdBudget` admits concurrent requests using an explicit USD reservation, then uses token usage and caller-supplied pricing when both counts and prices are available. Unknown or interrupted requests charge the reservation. Actual provider charges can exceed a reservation.
+- `AskJsonAsync` parses and validates output locally. Use `ConversationSession` for bounded in-memory text history and `PromptTemplate` for literal variable substitution.
+- Pass a custom `IChatClient` for advanced provider capabilities, including tool calls. Use `ChatWithFunctionsAsync` for a bounded opt-in function loop and `CompareAsync` for a policy-checked comparison. Use `AsChatClient` to consume the routed client from Microsoft.Extensions.AI. Optional DI registration is available through `AddSynapse`.
+
+## Compatibility and limitations
+
+Targets .NET 8, 9, 10, and 11. Built-in adapters implement text-only requests; native schema enforcement and built-in provider tool calling, image/audio inputs, explicit xAI certification, durable budgets, response caching and model racing are outside this build. The built-in adapters are verified using HTTP fixtures. Live accounts, local models, and Native AOT require separate verification.
+
+- [Technical guide](https://github.com/sunmeat/synapse/blob/main/docs/guide.md)
+- [Release checklist](https://github.com/sunmeat/synapse/blob/main/docs/release-checklist.md)
+- [Security policy](https://github.com/sunmeat/synapse/blob/main/SECURITY.md)
+- [MIT license](https://github.com/sunmeat/synapse/blob/main/LICENSE)
 
 ---
 
