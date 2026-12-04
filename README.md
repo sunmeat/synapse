@@ -14,7 +14,8 @@ Version **1.0.0** is available as a local build artifact for review. The single 
 
 ```bash
 dotnet pack src/Sunmeat.Synapse -c Release -o artifacts
-dotnet add package Sunmeat.Synapse --version 1.0.0 --source /absolute/path/to/artifacts
+dotnet add package Sunmeat.Synapse --version 1.0.0 --no-restore
+dotnet restore --source /absolute/path/to/artifacts --source https://api.nuget.org/v3/index.json
 ```
 
 When using a feed that already contains the package, run `dotnet add package Sunmeat.Synapse --version 1.0.0`. Microsoft AI and DI abstractions restore as ordinary NuGet dependencies. No provider SDK, gateway, or database is required.

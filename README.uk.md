@@ -14,7 +14,8 @@ Synapse об'єднує хмарні та локальні AI-моделі в о
 
 ```bash
 dotnet pack src/Sunmeat.Synapse -c Release -o artifacts
-dotnet add package Sunmeat.Synapse --version 1.0.0 --source /absolute/path/to/artifacts
+dotnet add package Sunmeat.Synapse --version 1.0.0 --no-restore
+dotnet restore --source /absolute/path/to/artifacts --source https://api.nuget.org/v3/index.json
 ```
 
 Якщо джерело NuGet уже містить пакет, виконайте `dotnet add package Sunmeat.Synapse --version 1.0.0`. Абстракції Microsoft для AI та DI встановлюються як звичайні залежності NuGet. SDK провайдерів, шлюз і база даних не потрібні.
