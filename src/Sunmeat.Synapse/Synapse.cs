@@ -35,6 +35,7 @@ public sealed partial class SynapseBuilder
     private string? primary;
     private int concurrency = 8;
     private UsdBudget? budget;
+    private TextResponseCache? cache;
     private bool built;
 
     /// <summary>Registers a chat client with explicit ownership and optional embeddings.</summary>
@@ -72,6 +73,18 @@ public sealed partial class SynapseBuilder
         return this;
     }
 
+    /// <summary>Enables bounded, partitioned, exact-text reuse through AskCachedAsync only.</summary>
+    public SynapseBuilder WithTextCache(int capacity, TimeSpan ttl, TimeProvider? timeProvider = null)
+    {
+        Mutable();
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(capacity, 1024);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(ttl, TimeSpan.FromDays(1));
+        cache = new(capacity, ttl, timeProvider ?? TimeProvider.System);
+        return this;
+    }
+
     /// <summary>Validates local configuration and transfers explicitly owned resources.</summary>
     public SynapseClient Build()
     {
@@ -83,7 +96,7 @@ public sealed partial class SynapseBuilder
         }
 
         built = true;
-        return new SynapseClient(models, selected, concurrency, budget);
+        return new SynapseClient(models, selected, concurrency, budget, cache);
     }
 
     private SynapseBuilder Register(ModelDescriptor descriptor, ModelBinding binding)

@@ -54,11 +54,12 @@ Start with `Synapse.Create().UseOpenAI(alias, apiKey, model)` or use `UseAnthrop
 - `ChatAsync` returns the chosen model, response, and attempts. Retry and fallback require explicit options and are disabled for tool and continuation calls. A stream stays on one route.
 - `UsdBudget` admits concurrent requests using an explicit USD reservation, then uses token usage and caller-supplied pricing when both counts and prices are available. Unknown or interrupted requests charge the reservation. Actual provider charges can exceed a reservation.
 - `AskJsonAsync` parses and validates output locally. Use `ConversationSession` for bounded in-memory text history and `PromptTemplate` for literal variable substitution.
+- Enable `WithTextCache` and call `AskCachedAsync` for bounded exact-response reuse under an application-verified tenant partition.
 - Pass a custom `IChatClient` for advanced provider capabilities, including tool calls. Use `ChatWithFunctionsAsync` for a bounded opt-in function loop and `CompareAsync` for a policy-checked comparison. Use `AsChatClient` to consume the routed client from Microsoft.Extensions.AI. Optional DI registration is available through `AddSynapse`.
 
 ## Compatibility and limitations
 
-Targets .NET 8, 9, 10, and 11. Built-in adapters implement text-only requests; native schema enforcement and built-in provider tool calling, image/audio inputs, explicit xAI certification, durable budgets, response caching and model racing are outside this build. The built-in adapters are verified using HTTP fixtures. Live accounts, local models, and Native AOT require separate verification.
+Targets .NET 8, 9, 10, and 11. Built-in adapters implement text-only requests; native schema enforcement and built-in provider tool calling, image/audio inputs, explicit xAI certification, durable budgets and model racing are outside this build. The built-in adapters are verified using HTTP fixtures. Live accounts, local models, and Native AOT require separate verification.
 
 - [Technical guide](https://github.com/sunmeat/synapse/blob/main/docs/guide.md)
 - [Release checklist](https://github.com/sunmeat/synapse/blob/main/docs/release-checklist.md)

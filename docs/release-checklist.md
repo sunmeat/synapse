@@ -12,12 +12,12 @@ Status as of 4 December 2026: package available for review. General release rema
 | Security | Endpoint validation, disabled automatic redirects, bounded response data, sanitized provider HTTP failures and explicit tool permissions. | Trust custom clients and transports. The application must enforce endpoint allowlists, tenant boundaries and tool argument validation. |
 | Developer experience | Compiled and executed offline example. Dedicated consumer installs the local package and checks routing, streaming, JSON, DI, budget and an Ollama fixture. | Caller supplies cloud keys or starts Ollama when opting into real inference. |
 | Documentation | EN/UK README and guide, package icon and MIT metadata, shared examples and funding checks. | Feature matrix marks fixture coverage, and release infrastructure does not publish to NuGet. |
-| Release verification | SDK 11.0.100 on Linux. 22 tests passed on each of .NET 8, 9, 10 and 11. Coverage was approximately 84.0% lines and 64.7% branches on each target. The offline QuickStart also published and ran as a .NET 10 Native AOT executable on Linux x64. Separate symbol package with portable Source Link PDBs. | Windows and macOS are configured in CI. Only supported smoke paths substantiate platform-specific claims. |
+| Release verification | SDK 11.0.100 on Linux. 23 tests passed on each of .NET 8, 9, 10 and 11. The offline QuickStart also published and ran as a .NET 10 Native AOT executable on Linux x64. Separate symbol package with portable Source Link PDBs. | Windows and macOS are configured in CI. Only supported smoke paths substantiate platform-specific claims. |
 
 ## Open release gates
 
 - Provider-native JSON schema enforcement and provider-native function calls. The library offers local JSON validation and a bounded function loop for custom Microsoft AI clients.
-- Exact response caching with verified isolation; embeddings and tool verification beyond the current fixtures.
+- Embeddings and tool verification beyond the current fixtures, and multi-process cache isolation.
 - Live compatibility, larger concurrency and transport stress scenarios, and broader trim/AOT verification.
 - Verified workflow results on the configured OS matrix and explicit release authorization.
 

@@ -37,6 +37,8 @@ One deadline covers queueing and execution. Chat fallback and optional bounded r
 
 ## Results, tools and costs
 
+The opt-in exact text cache is bounded by capacity and TTL, partitioned by an application-verified tenant key and model alias, and keyed by a prompt digest. Route eligibility is checked before every lookup. Only successful text is retained. Concurrent misses may perform separate requests. Keep caching disabled for prompts and responses that should not stay in process memory.
+
 `AskJsonAsync` checks a single JSON value against an application predicate. Provider schema enforcement is not emulated. Use a supplied tool-capable `IChatClient` for manual tool calls, or opt into `ChatWithFunctionsAsync` with explicit `AIFunction` declarations. It pins one route, limits rounds and calls, rejects duplicates and unknown names, and gives the model declarations without executable delegates. The application is responsible for tool argument validation and side effects. Built-in protocol adapters handle text only.
 
 The ledger accounts in USD using application-provided token rates per million tokens. Reservation admission is atomic even when the ledger is shared across clients. Unknown usage, interruption or errors charge the reservation. Known actual costs may exceed it and block subsequent admissions. Compare and tool loops reserve separately for each provider call. Usage reports preserve missing values. This ledger neither caps provider invoices nor persists across process restarts.

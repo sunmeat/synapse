@@ -13,15 +13,17 @@ public sealed partial class SynapseClient : IDisposable, IAsyncDisposable
     private readonly string primary;
     private readonly SemaphoreSlim concurrency;
     private readonly UsdBudget? budget;
+    private readonly TextResponseCache? cache;
     private int disposed;
 
-    internal SynapseClient(Dictionary<string, ModelRegistration> registrations, string primary, int concurrency, UsdBudget? budget)
+    internal SynapseClient(Dictionary<string, ModelRegistration> registrations, string primary, int concurrency, UsdBudget? budget, TextResponseCache? cache)
     {
         models = new Dictionary<string, ModelRegistration>(registrations, StringComparer.OrdinalIgnoreCase);
         Models = Array.AsReadOnly(models.Values.Select(model => model.Descriptor).ToArray());
         this.primary = primary;
         this.concurrency = new SemaphoreSlim(concurrency, concurrency);
         this.budget = budget;
+        this.cache = cache;
     }
 
     /// <summary>Read-only, credential-free model descriptors.</summary>
@@ -36,6 +38,45 @@ public sealed partial class SynapseClient : IDisposable, IAsyncDisposable
         CancellationToken cancellationToken = default) =>
         (await ChatAsync([new(ChatRole.User, prompt)], options, cancellationToken: cancellationToken)
             .ConfigureAwait(false)).Response.Text;
+
+    /// <summary>
+    /// Reuses exact, successful text responses for one alias and a caller-verified tenant partition.
+    /// Cache hits do not contact a provider or reserve budget. Concurrent misses may perform separate requests.
+    /// </summary>
+    public async Task<string> AskCachedAsync(string tenantPartition, string prompt, SynapseRequestOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantPartition);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(tenantPartition.Length, 256);
+        ArgumentNullException.ThrowIfNull(prompt);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (cache is null)
+        {
+            throw new InvalidOperationException("Enable text caching on the client builder first.");
+        }
+
+        options ??= new();
+        if (options.FallbackModels.Count > 0)
+        {
+            throw new ArgumentException("Cached requests require a single explicitly selected or default alias.", nameof(options));
+        }
+
+        var route = Routes(options, ModelCapabilities.Chat)[0];
+        var key = TextResponseCache.Key(tenantPartition, route.Descriptor.Alias, prompt);
+        if (key is { } candidate && cache.Get(candidate) is { } reused)
+        {
+            return reused;
+        }
+
+        var text = await AskAsync(prompt, options with { Model = route.Descriptor.Alias }, cancellationToken).ConfigureAwait(false);
+        if (key is { } completed)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            cache.Add(completed, text);
+        }
+
+        return text;
+    }
 
     /// <summary>Routes chat with optional bounded transient retries. Tool and continuation calls are not replayed.</summary>
     public async Task<SynapseChatResult> ChatAsync(IEnumerable<ChatMessage> messages,
