@@ -413,7 +413,7 @@ Assert.Equal("Hello from the test model.", await ai.AskAsync("Hello"));
 
 ## Сумісність
 
-Усі бібліотечні пакети компілюються для `net8.0`, `net9.0`, `net10.0` і `net11.0` із SDK 11.0.101. Тут встановлені runtime 9, 10 і 11, тому тести виконувались на них; гілка .NET 8 компілювалася й тестується в CI за наявності runtime. Windows 11 x64 із SDK 11.0.101 — локально перевірене середовище; Linux/macOS налаштовані в GitHub Actions і локально тут не перевірялися.
+Усі бібліотечні пакети компілюються для `net8.0`, `net9.0`, `net10.0` і `net11.0` із SDK 11.0.101. Локальні тести виконувались на .NET 9, 10 і 11, бо .NET 8 runtime на цій машині відсутній. GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) на коміті `a4dd026` успішно пройшов format/build/tests/examples/README/pack/ізольовану перевірку пакетів на Ubuntu, Windows і macOS з runtime .NET 8–11 (включно з тестовою гілкою net8). Локальна перевірка — Windows 11 x64 із SDK 11.0.101.
 
 | Область | Стан на 2026-12-15 |
 | --- | --- |

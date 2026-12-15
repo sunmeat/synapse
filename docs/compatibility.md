@@ -10,8 +10,8 @@ Snapshot date: **2026-12-15**. Verified below means offline deterministic tests 
 | Installed runtimes | .NET 9.0.11, 10.0.16, 11.0.1; no .NET 8 runtime locally |
 | OS | Windows 11 x64 |
 | Library TFMs | net8.0, net9.0, net10.0, net11.0 compiled in Release; no warnings |
-| Runtime test TFMs | net9.0, net10.0, net11.0 (net8 runtime not installed; build-only locally; CI configured to install 8) |
-| Other OS | Linux/macOS configured in CI; not executed locally/in this review |
+| Runtime test TFMs | Locally net9.0, net10.0, net11.0 (net8 runtime not installed; build-only locally). GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) on commit a4dd026 passed tests on net8/net9/net10/net11 on Ubuntu, Windows and macOS. |
+| Other OS | Local runs were Windows 11 x64 only. CI run 49604245160 above succeeded on ubuntu-latest, windows-latest and macos-latest. Optional benchmark/AOT/stress/live/publish workflows were not executed. |
 | SDK packages | OpenAI 2.15.0 / Microsoft.Extensions.AI.OpenAI 11.1.0; Anthropic 13.21.0; Google.GenAI 2.5.0; Microsoft.Extensions.AI.Abstractions 11.1.0 |
 
 ## Provider and capability matrix
@@ -45,4 +45,4 @@ Snapshot date: **2026-12-15**. Verified below means offline deterministic tests 
 | Native AOT core smoke | Verified win-x64 if recorded in release checklist |NativeAot example publish/run |
 | Provider SDK AOT/trimming | Not tested | No claim |
 
-Unit test counts in this review are evidence from local commands, not a CI success claim. CI configuration is provided but no workflow result is asserted here. See [benchmarks](benchmarks.md) for performance and [release-checklist](release-checklist.md) for dates, skipped checks and remaining risks.
+The local unit counts above are evidence from local commands. GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) on commit a4dd026 passed format, Release build, all test projects/TFMs, QuickStart, README checks, pack and isolated package validation on Ubuntu, Windows and macOS. No credential/paid provider tests ran in that workflow. See [benchmarks](benchmarks.md) for performance and [release-checklist](release-checklist.md) for dates, skipped checks and remaining risks.

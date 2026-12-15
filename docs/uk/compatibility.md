@@ -10,8 +10,8 @@
 | Встановлені runtimes | .NET 9.0.11, 10.0.16, 11.0.1; .NET 8 runtime локально відсутній |
 | ОС | Windows 11 x64 |
 | TFM бібліотек | net8.0, net9.0, net10.0, net11.0 компілюються Release без попереджень |
-| Runtime тести | net9.0, net10.0, net11.0 (net8 — локально лише build; CI налаштовано встановлювати 8) |
-| Інші ОС | Linux/macOS — у CI; локально не запускалися |
+| Runtime тести | Локально net9.0, net10.0, net11.0 (net8 runtime не встановлений; локально лише build). GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) на коміті a4dd026 успішно пройшов тести net8–net11 на Ubuntu, Windows і macOS. |
+| Інші ОС | Локально лише Windows 11 x64. CI run 49604245160 вище успішний на ubuntu-latest, windows-latest і macos-latest. Optional benchmark/AOT/stress/live/publish workflow не виконувалися. |
 | SDK-пакети | OpenAI 2.15.0 / Microsoft.Extensions.AI.OpenAI 11.1.0; Anthropic 13.21.0; Google.GenAI 2.5.0; Microsoft.Extensions.AI.Abstractions 11.1.0 |
 
 ## Матриця постачальників
@@ -45,4 +45,4 @@
 | Native AOT core smoke | Verified win-x64, якщо в чеклісті | NativeAot example |
 | Provider SDK AOT/trim | Not tested | Без заяв |
 
-Кількості unit-тестів — локальні докази, не заява про успіх CI. Конфігурація CI надана, але результат workflow тут не заявляється. Див. [бенчмарки](benchmarks.md) і [чекліст релізу](release-checklist.md).
+Локальні кількості unit-тестів — докази локальних команд. GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) на коміті a4dd026 пройшов format, Release build, усі test projects/TFM, QuickStart, README перевірки, pack та ізольовану валідацію пакетів на Ubuntu, Windows і macOS. Жодних credential/платних provider-тестів у цьому workflow не було. Див. [бенчмарки](benchmarks.md) і [чекліст релізу](release-checklist.md).

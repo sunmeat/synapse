@@ -413,7 +413,7 @@ All package versions are **1.0.0**. See [packages](https://github.com/sunmeat/sy
 
 ## Compatibility
 
-All library packages compile for `net8.0`, `net9.0`, `net10.0`, and `net11.0` with SDK 11.0.101. This workspace had runtimes 9, 10, and 11, so runtime tests were executed on those; the .NET 8 leg was compiled and is tested in CI when that runtime is installed. Windows 11 x64 with SDK 11.0.101 is the locally verified runtime; Linux/macOS are configured in GitHub Actions and are not locally verified here.
+All library packages compile for `net8.0`, `net9.0`, `net10.0`, and `net11.0` with SDK 11.0.101. Local tests ran on .NET 9, 10, and 11 because this machine has no .NET 8 runtime. GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) on commit `a4dd026` passed format/build/tests/examples/README/pack/isolated package validation on Ubuntu, Windows, and macOS with .NET 8–11 runtimes installed (including the net8 test leg). Local verification was Windows 11 x64 with SDK 11.0.101.
 
 | Area | Status on 2026-12-15 |
 | --- | --- |

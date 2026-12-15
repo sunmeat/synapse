@@ -1,6 +1,6 @@
 # Чекліст релізу 1.0.0
 
-Статус на **2026-12-15**: робоча збірка для рев’ю в репозиторії, **не опублікована** й **не готова до production-заяв**. Жодного NuGet push, GitHub release, зміни секретів/білінгу чи платного provider-виклику не було. Версія — рівно 1.0.0. Це локальні докази, не заяви про CI чи публікацію.
+Статус на **2026-12-15**: робоча збірка для рев’ю в репозиторії, **не опублікована** й **не готова до production-заяв**. Жодного NuGet push, GitHub release, зміни секретів/білінгу чи платного provider-виклику не було. Версія — рівно 1.0.0. Це локальні докази й докази GitHub Actions CI, не заяви про публікацію.
 
 ## Перевірені докази
 
@@ -9,6 +9,7 @@
 | Середовище | Windows 11 x64 (10.0.26300); .NET SDK 11.0.101; C# compiler 5.12.0-1.26569.104; runtimes 9.0.11, 10.0.16, 11.0.1; .NET 8 runtime відсутній |
 | Restore/build | `dotnet restore Sunmeat.Synapse.sln`; `dotnet build Sunmeat.Synapse.sln -c Release --no-restore` — 0 warnings / 0 errors; усі 4 TFM збудовані |
 | Форматування | `dotnet format Sunmeat.Synapse.sln --verify-no-changes --no-restore` exit 0 після застосування форматування |
+| GitHub Actions CI | Run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) на коміті a4dd026 **успішний** для ubuntu-latest, windows-latest і macos-latest. Кожна гілка пройшла format (Linux), Release build, усі test projects/TFM (net8–net11 із встановленими runtime), QuickStart, README, pack-all та ізольовану перевірку пакетів. Попередній run 49603697533 впав на setup через друкарську помилку в upload-artifact pin; pin виправлено на v4.6.2 `ea165f8d65b6e75b540449e92b4886f43607fa02`, download-artifact прикріплено до v4.3.0, повторний run успішний. |
 | Офлайн-тести | 115 тестів/набір на TFM: core 65, provider contract 30, security 12, concurrency 4, integration 4. Пройдено net9.0, net10.0, net11.0: **345 passed, 0 failed, 0 skipped**. net8.0 скомпільовано, але runtime локально відсутній. Доказ: [test-matrix.txt](evidence/test-matrix.txt) |
 | Покриття | Core unit-тести net11: line 1802/2588 = **69.62%**; branch 1113/1820 = **61.15%**. Нижче цілі 90%; без штучного виключення. Доказ: [core-coverage.cobertura.xml](evidence/core-coverage.cobertura.xml) |
 | Офлайн-приклади | QuickStart, StreamingChat, StructuredOutput, ToolCalling, SmartRouting, BudgetControl, Embeddings, ModelComparison, MultiProvider виконано з exit 0 на синтетичних клієнтах. LocalOllama/AspNetCore завершуються інструкцією без env; NativeAot виконано. Живі приклади не запускалися. |
@@ -26,15 +27,15 @@
 
 | Пакет | .nupkg байт | .snupkg байт |
 | --- | ---: | ---: |
-| Sunmeat.Synapse | 448,036 | 110,366 |
-| Sunmeat.Synapse.OpenAI | 50,509 | 38,021 |
-| Sunmeat.Synapse.Anthropic | 38,037 | 34,683 |
-| Sunmeat.Synapse.Google | 40,016 | 35,777 |
-| Sunmeat.Synapse.XAI | 34,187 | 35,315 |
-| Sunmeat.Synapse.Ollama | 97,480 | 45,989 |
-| Sunmeat.Synapse.OpenAICompatible | 57,210 | 39,336 |
-| Sunmeat.Synapse.DependencyInjection | 24,289 | 33,412 |
-| Sunmeat.Synapse.Testing | 80,192 | 41,345 |
+| Sunmeat.Synapse | 448,161 | 110,363 |
+| Sunmeat.Synapse.OpenAI | 50,507 | 38,018 |
+| Sunmeat.Synapse.Anthropic | 38,035 | 34,680 |
+| Sunmeat.Synapse.Google | 40,013 | 35,775 |
+| Sunmeat.Synapse.XAI | 34,184 | 35,312 |
+| Sunmeat.Synapse.Ollama | 97,482 | 45,986 |
+| Sunmeat.Synapse.OpenAICompatible | 57,208 | 39,333 |
+| Sunmeat.Synapse.DependencyInjection | 24,287 | 33,410 |
+| Sunmeat.Synapse.Testing | 80,189 | 41,343 |
 
 Усі — в `artifacts/`. Core runtime-залежність лише Microsoft.Extensions.AI.Abstractions 11.1.0; жодного provider SDK/hosting/DI. Пакети не мають NuGet Author signature; резервування ID не заявлене.
 
@@ -50,13 +51,13 @@
 | Security/privacy | Endpoint validation, HTTPS/loopback, LocalOnly до cache/budget, sanitized errors, no-secret descriptor, tenant cache isolation, strict tool approval/schema. Виправлено приховані повтори SDK. | Security tests + package scan. Залишок: довіра до наданого HttpClient/SDK, без незалежного pentest, немає prompt DLP; локальний inference не автоматично приватний. |
 | Junior .NET | Скомпільовано/запущено quick start і всі офлайн-приклади; зрозумілі повідомлення про env; docs без ключів. | Example runs. Залишок: багато опцій/пакетів і довга документація; live потребує акаунтів. |
 | Documentation | Переписано EN/UK README із mandatory support, 48 docs-сторінок на мову, брендинг/funding; прибрано старий guide; виправлено битий текст; checker перевіряє паритет/посилання. | `check-readme.py` + ручна структура. Залишок: переклад не професійна локалізація; частина roadmap-сторінок коротка. |
-| Release engineer | Додано CI з pinned actions, optional benchmarks/AOT/stress/live/publish, pack-all/package checker/consumer; виправлено FUNDING і MIT copyright; symbols/SourceLink/local install працюють. | Локальні докази. Залишок: CI не запускався, публікації немає, NuGet signing і account-side env/secrets не налаштовані. |
+| Release engineer | Додано CI з pinned actions, optional benchmarks/AOT/stress/live/publish, pack-all/package checker/consumer; виправлено FUNDING і MIT copyright; виправлено некоректний upload-artifact pin після падіння CI run 49603697533 на setup; symbols/SourceLink/local install працюють. | Локальні докази + успішний три-ОС CI run 49604245160 на a4dd026. Залишок: публікації немає, NuGet signing і account-side env/secrets не налаштовані; optional non-CI workflows не виконувалися. |
 
 ## Залишкові блокери й окремі дозволи
 
 - **Публікація:** потрібен окремий дозвіл на NuGet/GitHub release. Публікації не було. `publish.yml` — ручний шаблон із protected environment, не запускався.
 - **Жива перевірка:** провайдери лише fixture-verified. Потрібні явно авторизовані витрати й credentials, вибрана модель і ліміт. Заяв про доступ акаунта, актуальні ціни чи поведінку моделі немає.
-- **CI/платформи:** workflow існують із pinned actions, але не виконувалися. Linux/macOS і .NET 8 runtime локально не перевірені.
+- **CI/платформи:** `ci.yml` run 49604245160 на a4dd026 успішний на Ubuntu, Windows і macOS, включно з тестами net8–net11, прикладами, README, pack та ізольованою перевіркою пакетів. Optional `benchmarks.yml`, `aot.yml`, `stress-tests.yml`, `live-provider-tests.yml` і `publish.yml` в Actions не виконувалися. Початковий CI run впав на setup через некоректний action SHA; виправлений pin у a4dd026, повторний run успішний. Linux/macOS перевірені лише CI, не вручну.
 - **Покриття:** 69.62% line / 61.15% branch ядра нижче цілі 90%; провайдери не додані в цю цифру. Потрібні додаткові тести для сильнішої заяви.
 - **AOT/trimming:** core smoke проходить на win-x64; SDK постачальників, reflection-based structured/tool binding та інші RID не перевірені. Глобального suppression немає.
 - **Обсяг:** rate limiting, distributed/persistent бюджети, consensus/racing, semantic cache, RAG, MCP, rich multimodal, realtime і durable memory — roadmap, не 1.0.0.
