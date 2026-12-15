@@ -1,0 +1,7 @@
+# Model comparison
+
+`CompareAsync(prompt, aliases, options, maxParallelism, cancellationToken)` accepts two to eight distinct explicit aliases and runs plain chat without tools, structured output, cache or fallback. Before launching any call it preflights every alias with the same route/data/capability policy; if one alias is ineligible (for example `LocalOnly` with a remote alias) it throws before any provider call. `maxParallelism` is 1–8 (default 4). The total timeout is shared; each call uses one core `GenerateSync` attempt without builder fallback/retry.
+
+Returns an ordered list of `SynapseComparisonItem(Alias, Response?, Error?)`, in the caller's alias order. Success item contains rich response/status/usage/cost/latency; a per-model `SynapseException` is captured rather than aborting other models. Caller cancellation still propagates. Each result is independent; Synapse never merges answers or calls a hidden judge. There is no automatic consensus, voting, factual verification or score. If an evaluator is needed, the application must supply its own deterministic rubric or separately budgeted configured model; that is roadmap, not 1.0.0.
+
+Model outputs may disagree; disagreement/abstention must be retained by any future consensus feature. Agreement is not proof of truth. Outputs are returned only to caller; no storage is added. Budget reservations occur per provider item; a preflight denial throws before spending. See `examples/ModelComparison` for the compiled offline scenario.

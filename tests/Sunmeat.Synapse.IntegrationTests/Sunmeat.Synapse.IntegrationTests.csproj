@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sunmeat.Synapse/Sunmeat.Synapse.csproj" />
+    <ProjectReference Include="../../src/Sunmeat.Synapse.OpenAI/Sunmeat.Synapse.OpenAI.csproj" />
+    <ProjectReference Include="../../src/Sunmeat.Synapse.Anthropic/Sunmeat.Synapse.Anthropic.csproj" />
+    <ProjectReference Include="../../src/Sunmeat.Synapse.Google/Sunmeat.Synapse.Google.csproj" />
+    <ProjectReference Include="../../src/Sunmeat.Synapse.Ollama/Sunmeat.Synapse.Ollama.csproj" />
+    <ProjectReference Include="../../src/Sunmeat.Synapse.OpenAICompatible/Sunmeat.Synapse.OpenAICompatible.csproj" />
+    <ProjectReference Include="../../src/Sunmeat.Synapse.XAI/Sunmeat.Synapse.XAI.csproj" />
+    <ProjectReference Include="../../src/Sunmeat.Synapse.DependencyInjection/Sunmeat.Synapse.DependencyInjection.csproj" />
+    <ProjectReference Include="../../src/Sunmeat.Synapse.Testing/Sunmeat.Synapse.Testing.csproj" />
+    <Compile Include="../Sunmeat.Synapse.ProviderContractTests/FixtureTransport.cs" Link="FixtureTransport.cs" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

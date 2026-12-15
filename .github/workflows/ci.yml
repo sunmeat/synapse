@@ -8,8 +8,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
+    name: Verify (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -25,25 +30,35 @@ jobs:
             8.0.x
             9.0.x
             10.0.x
-            11.0.100
+            11.0.101
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.13'
-      - run: dotnet restore
-      - if: runner.os == 'Linux'
-        run: dotnet format --verify-no-changes --no-restore
-      - run: dotnet build -c Release --no-restore
-      - run: dotnet test -c Release --no-build --collect "XPlat Code Coverage"
-      - run: dotnet run --project examples/QuickStart -c Release --no-build
-      - run: python scripts/check-readme.py
-      - run: dotnet pack -c Release --no-build -o artifacts
-      - run: python scripts/check-package.py artifacts
-      - if: runner.os == 'Linux'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - name: Restore
+        run: dotnet restore Sunmeat.Synapse.sln
+      - name: Verify formatting (Linux)
+        if: runner.os == 'Linux'
+        run: dotnet format Sunmeat.Synapse.sln --verify-no-changes --no-restore
+      - name: Build Release
+        run: dotnet build Sunmeat.Synapse.sln -c Release --no-restore
+      - name: Offline tests and coverage
+        run: dotnet test Sunmeat.Synapse.sln -c Release --no-build --collect "XPlat Code Coverage" --results-directory TestResults
+      - name: Offline quick start from source
+        run: dotnet run --project examples/QuickStart -c Release --no-build
+      - name: README, funding and bilingual docs checks
+        run: python scripts/check-readme.py
+      - name: Pack all package projects
+        run: python scripts/pack-all.py artifacts
+      - name: Verify packages and isolated consumer
+        run: python scripts/check-package.py artifacts
+      - name: Upload package and coverage artifacts (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65e6b75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Sunmeat.Synapse-1.0.0
           path: |
             artifacts/*.nupkg
             artifacts/*.snupkg
+            TestResults/**/coverage.cobertura.xml
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14

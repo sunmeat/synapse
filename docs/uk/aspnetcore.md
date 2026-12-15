@@ -1,0 +1,7 @@
+# ASP.NET Core
+
+Скомпільований [приклад AspNetCore](https://github.com/sunmeat/synapse/blob/main/examples/AspNetCore/Program.cs) — серверна офлайн-демонстрація із синтетичним `ScriptedChatClient`. Показує API-key auth через fixed-time compare, політику авторизації, ліміт тіла 16 KiB, перевірку довжини prompt, обмежену per-user конкурентність, DI singleton і небуферизований SSE із `HttpContext.RequestAborted`. Запускайте з `SYNAPSE_DEMO_API_KEY`; хмарних запитів немає.
+
+Продакшн-чекліст: справжні ключі з серверної конфігурації/user-secrets; автентифікація через identity provider і авторизація tenant/route; ліміти тіла/заголовків/timeout на проксі й Kestrel; rate limit за принципалом; серверні per-tenant бюджети/клієнти; SSRF-захист — ніколи не приймайте endpoint/headers від користувачів; не повертайте ключі/stack traces/тіла провайдера; безпечні логи; HTTPS; обробка відключення без повтору/буферизації всього виводу. In-memory gate прикладу — ілюстрація, не розподілений limiter.
+
+Streaming: `Content-Type: text/event-stream`, `Cache-Control: no-cache`, SSE `data: <json>\n\n`, incremental flush, `OperationCanceledException` при `RequestAborted`. Без `Task.Result` і повної буферизації. JSON endpoint повертає `Results.Problem` зі статусом за очищеним `SynapseException.Kind` (бюджет/rate → 429, invalid → 400, outage → 502). Не робіть відкритий публічний AI-проксі з довільними model/base URL/headers.

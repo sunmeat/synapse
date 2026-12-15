@@ -1,182 +1,335 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
 namespace Sunmeat.Synapse;
 
-/// <summary>Routes explicitly configured model operations. Complete active calls before disposing.</summary>
-public sealed partial class SynapseClient : IDisposable, IAsyncDisposable
+/// <summary>
+/// Immutable routed client snapshot. Complete active operations before disposing; owned supplied clients are disposed once.
+/// </summary>
+public sealed partial class SynapseClient : ISynapseClient, IChatClient
 {
-    private static readonly ActivitySource Activities = new("Sunmeat.Synapse");
+    private const int MaximumInputCharacters = 2_000_000;
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(90);
+
     private readonly IReadOnlyDictionary<string, ModelRegistration> models;
+    private readonly IReadOnlyList<ModelRegistration> registrations;
     private readonly string primary;
     private readonly SemaphoreSlim concurrency;
-    private readonly UsdBudget? budget;
-    private readonly TextResponseCache? cache;
+    private readonly BudgetLedger? budget;
+    private readonly BudgetPolicy? budgetPolicy;
+    private readonly ExactResponseCache? cache;
+    private readonly RoutingPolicy? routing;
+    private readonly FallbackPolicy? fallbackPolicy;
+    private readonly RetryOptions retry;
+    private readonly TimeProvider timeProvider;
     private int disposed;
 
-    internal SynapseClient(Dictionary<string, ModelRegistration> registrations, string primary, int concurrency, UsdBudget? budget, TextResponseCache? cache)
+    internal SynapseClient(
+        IReadOnlyList<ModelRegistration> registrations,
+        string primary,
+        int concurrency,
+        BudgetLedger? budget,
+        BudgetPolicy? budgetPolicy,
+        ExactResponseCache? cache,
+        RoutingPolicy? routing,
+        FallbackPolicy? fallbackPolicy,
+        RetryOptions retry,
+        TimeProvider timeProvider)
     {
-        models = new Dictionary<string, ModelRegistration>(registrations, StringComparer.OrdinalIgnoreCase);
-        Models = Array.AsReadOnly(models.Values.Select(model => model.Descriptor).ToArray());
+        this.registrations = registrations;
+        models = registrations.ToDictionary(registration => registration.Descriptor.Alias, StringComparer.OrdinalIgnoreCase);
         this.primary = primary;
         this.concurrency = new SemaphoreSlim(concurrency, concurrency);
         this.budget = budget;
+        this.budgetPolicy = budgetPolicy;
         this.cache = cache;
+        this.routing = routing;
+        this.fallbackPolicy = fallbackPolicy;
+        this.retry = retry;
+        this.timeProvider = timeProvider;
+        Models = new ModelRegistry(registrations.Select(registration => registration.Descriptor).ToArray());
+        Router = new SynapseRouter(this);
+        Usage = new SynapseUsageTracker(budget);
     }
 
-    /// <summary>Read-only, credential-free model descriptors.</summary>
-    public IReadOnlyList<ModelDescriptor> Models { get; }
+    /// <summary>Read-only, credential-free model registry snapshot.</summary>
+    public ModelRegistry Models { get; }
 
-    /// <summary>Evaluates route eligibility without calling a provider.</summary>
+    /// <summary>Deterministic, network-free route explanation for this snapshot.</summary>
+    public SynapseRouter Router { get; }
+
+    /// <summary>Process-local budget and usage accounting. Never calls a provider.</summary>
+    public SynapseUsageTracker Usage { get; }
+
+    /// <summary>Convenience explanation using the default chat routing policy.</summary>
     public IReadOnlyList<RouteDecision> Explain(SynapseRequestOptions? options = null) =>
-        Explain(options ?? new(), ModelCapabilities.Chat);
+        Router.Explain(new ModelRequirements(), options).Candidates;
 
-    /// <summary>Gets a plain text answer from the chosen model.</summary>
-    public async Task<string> AskAsync(string prompt, SynapseRequestOptions? options = null,
-        CancellationToken cancellationToken = default) =>
-        (await ChatAsync([new(ChatRole.User, prompt)], options, cancellationToken: cancellationToken)
-            .ConfigureAwait(false)).Response.Text;
+    /// <summary>Gets a text answer and throws a typed failure for refusal, blocking, incomplete output, or errors.</summary>
+    public async Task<string> AskAsync(string prompt, SynapseRequestOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ValidatePrompt(prompt);
+        var result = await GenerateAsync([new ChatMessage(ChatRole.User, prompt)], options, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        if (result.Status != SynapseStatus.Success)
+        {
+            throw ResponseClassification.FailureFor(result.Status);
+        }
 
-    /// <summary>
-    /// Reuses exact, successful text responses for one alias and a caller-verified tenant partition.
-    /// Cache hits do not contact a provider or reserve budget. Concurrent misses may perform separate requests.
-    /// </summary>
-    public async Task<string> AskCachedAsync(string tenantPartition, string prompt, SynapseRequestOptions? options = null,
+        return result.Text;
+    }
+
+    /// <summary>Gets a plain text answer through the opt-in exact-response cache.</summary>
+    public Task<string> AskCachedAsync(string tenantPartition, string prompt, SynapseRequestOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantPartition);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(tenantPartition.Length, 256);
-        ArgumentNullException.ThrowIfNull(prompt);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (cache is null)
+        ValidatePrompt(prompt);
+        options = (options ?? new SynapseRequestOptions()) with
         {
-            throw new InvalidOperationException("Enable text caching on the client builder first.");
-        }
-
-        options ??= new();
-        if (options.FallbackModels.Count > 0)
-        {
-            throw new ArgumentException("Cached requests require a single explicitly selected or default alias.", nameof(options));
-        }
-
-        var route = Routes(options, ModelCapabilities.Chat)[0];
-        var key = TextResponseCache.Key(tenantPartition, route.Descriptor.Alias, prompt);
-        if (key is { } candidate && cache.Get(candidate) is { } reused)
-        {
-            return reused;
-        }
-
-        var text = await AskAsync(prompt, options with { Model = route.Descriptor.Alias }, cancellationToken).ConfigureAwait(false);
-        if (key is { } completed)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            cache.Add(completed, text);
-        }
-
-        return text;
+            CacheMode = CacheMode.Use,
+            CachePartition = tenantPartition
+        };
+        return AskAsync(prompt, options, cancellationToken);
     }
 
-    /// <summary>Routes chat with optional bounded transient retries. Tool and continuation calls are not replayed.</summary>
-    public async Task<SynapseChatResult> ChatAsync(IEnumerable<ChatMessage> messages,
-        SynapseRequestOptions? options = null, ChatOptions? chatOptions = null, CancellationToken cancellationToken = default)
+    /// <summary>Generates a rich response through the configured policy, with optional manual or approved auto tools.</summary>
+    public async Task<SynapseResponse> GenerateAsync(
+        IEnumerable<ChatMessage> messages,
+        SynapseRequestOptions? options = null,
+        ChatOptions? chatOptions = null,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(messages);
-        options ??= new();
-        var routes = Routes(options, ModelCapabilities.Chat);
-        using var deadline = Deadline(options, cancellationToken);
-        using var activity = Activities.StartActivity("chat");
-        await concurrency.WaitAsync(deadline.Token).ConfigureAwait(false);
+        ThrowIfDisposed();
+        options ??= new SynapseRequestOptions();
+        RequestValidation.Validate(options);
+        var prepared = PrepareMessages(messages, chatOptions);
+        if (options.ToolExecution == ToolExecutionMode.Auto && options.Tools is { Count: > 0 })
+        {
+            return await GenerateWithToolsAsync(prepared, options, chatOptions, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (options.CacheMode == CacheMode.Use)
+        {
+            return await GenerateCachedAsync(prepared, options, chatOptions, cancellationToken).ConfigureAwait(false);
+        }
+
+        return (await GenerateSingleAsync(prepared, options, chatOptions, null, allowConfiguredFallback: true, cancellationToken)
+            .ConfigureAwait(false)).Response;
+    }
+
+    /// <summary>Generates from a text prompt with the same semantics as <see cref="AskAsync"/>.</summary>
+    public Task<SynapseResponse> GenerateAsync(
+        string prompt,
+        SynapseRequestOptions? options = null,
+        ChatOptions? chatOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePrompt(prompt);
+        return GenerateAsync([new ChatMessage(ChatRole.User, prompt)], options, chatOptions, cancellationToken);
+    }
+
+    /// <summary>Compares two to eight explicitly selected aliases with bounded parallelism and no tool side effects.</summary>
+    public async Task<IReadOnlyList<SynapseComparisonItem>> CompareAsync(
+        string prompt,
+        IReadOnlyList<string> models,
+        SynapseRequestOptions? options = null,
+        int maxParallelism = 4,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        ValidatePrompt(prompt);
+        ArgumentNullException.ThrowIfNull(models);
+        var aliases = models.ToArray();
+        if (aliases.Length is < 2 or > 8 || aliases.Distinct(StringComparer.OrdinalIgnoreCase).Count() != aliases.Length)
+        {
+            throw new ArgumentException("Supply two to eight distinct model aliases.", nameof(models));
+        }
+
+        if (maxParallelism is < 1 or > 8)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxParallelism), "Comparison parallelism must be between one and eight.");
+        }
+
+        options ??= new SynapseRequestOptions();
+        if (options.Tools is { Count: > 0 } || options.ToolExecution == ToolExecutionMode.Auto
+            || options.StructuredOutput is not null)
+        {
+            throw new SynapseException(FailureKind.InvalidRequest, "Comparison accepts plain chat options without tools or structured output.");
+        }
+
+        var plans = new RoutePlan[aliases.Length];
+        for (var i = 0; i < aliases.Length; i++)
+        {
+            var planOptions = options with
+            {
+                Model = aliases[i],
+                FallbackModels = [],
+                TransientRetries = 0,
+                ToolExecution = ToolExecutionMode.Manual,
+                CacheMode = CacheMode.Bypass
+            };
+            plans[i] = PlanRoutes(planOptions, RoutingEvaluation.ForRequest(planOptions, ModelCapabilities.Chat), null,
+                includeConfiguredFallback: false);
+            if (plans[i].ExecutableCandidates.Count == 0)
+            {
+                throw NoRouteException(plans[i], planOptions);
+            }
+        }
+
+        using var deadline = CreateDeadline(options.Timeout ?? DefaultTimeout, cancellationToken);
+        using var gate = new SemaphoreSlim(maxParallelism, maxParallelism);
+        var tasks = aliases.Select(async alias =>
+        {
+            await gate.WaitAsync(deadline.Token).ConfigureAwait(false);
+            try
+            {
+                var single = options with
+                {
+                    Model = alias,
+                    FallbackModels = [],
+                    TransientRetries = 0,
+                    ToolExecution = ToolExecutionMode.Manual,
+                    CacheMode = CacheMode.Bypass,
+                    Timeout = TimeSpan.FromDays(1)
+                };
+                var result = await GenerateSingleAsync([new ChatMessage(ChatRole.User, prompt)], single, null, null, false, deadline.Token)
+                    .ConfigureAwait(false);
+                return new SynapseComparisonItem(alias, result.Response, null);
+            }
+            catch (SynapseException error)
+            {
+                return new SynapseComparisonItem(alias, null, error);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new SynapseComparisonItem(alias, null,
+                    new SynapseException(FailureKind.Timeout, "The comparison item exceeded the shared deadline."));
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }).ToArray();
+
         try
         {
-            var snapshot = messages.ToArray();
-            var attempts = new List<ChatAttempt>();
-            bool replay = chatOptions is not { Tools.Count: > 0 }
-                && chatOptions?.ConversationId is null && chatOptions?.ContinuationToken is null
-                && !snapshot.Any(m => m.Role == ChatRole.Tool || m.Contents.Any(c => c is FunctionCallContent or FunctionResultContent));
-            SynapseException? last = null;
-            foreach (var route in routes)
-            {
-                for (int retry = 0; retry <= (replay ? options.TransientRetries : 0); retry++)
-                {
-                    deadline.Token.ThrowIfCancellationRequested();
-                    using var reservation = budget?.Admit(options.CostReservation);
-                    try
-                    {
-                        var response = await route.Binding.Chat.GetResponseAsync(snapshot.Select(m => m.Clone()).ToArray(),
-                            chatOptions?.Clone(), deadline.Token).ConfigureAwait(false);
-                        var cost = Estimate(route.Descriptor.Price, response.Usage);
-                        reservation?.Complete(cost);
-                        attempts.Add(new(route.Descriptor.Alias, null));
-                        return new(route.Descriptor, response, attempts.AsReadOnly(), cost);
-                    }
-                    catch (SynapseException error) when (replay && error.IsTransient)
-                    {
-                        attempts.Add(new(route.Descriptor.Alias, error.Kind));
-                        last = error;
-                    }
-                }
-            }
-
-            throw last ?? NoRoute();
+            return await Task.WhenAll(tasks).ConfigureAwait(false);
         }
-        finally
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            concurrency.Release();
+            throw new OperationCanceledException("The comparison was cancelled by the caller.", cancellationToken);
         }
     }
 
-    /// <summary>Streams one eligible route; an interrupted stream is never replayed or spliced.</summary>
-    public async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(IEnumerable<ChatMessage> messages,
-        SynapseRequestOptions? options = null, ChatOptions? chatOptions = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    /// <summary>Requests embeddings from one eligible model. Vectors are never mixed across model aliases.</summary>
+    public async Task<GeneratedEmbeddings<Embedding<float>>> EmbedAsync(
+        IEnumerable<string> inputs,
+        SynapseRequestOptions? options = null,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(messages);
-        options ??= new();
-        var route = Routes(options, ModelCapabilities.Chat | ModelCapabilities.Streaming)[0];
-        using var deadline = Deadline(options, cancellationToken);
-        using var activity = Activities.StartActivity("stream");
-        await concurrency.WaitAsync(deadline.Token).ConfigureAwait(false);
-        try
-        {
-            using var reservation = budget?.Admit(options.CostReservation);
-            UsageDetails? usage = null;
-            await foreach (var update in route.Binding.Chat.GetStreamingResponseAsync(messages.Select(m => m.Clone()).ToArray(),
-                chatOptions?.Clone(), deadline.Token).WithCancellation(deadline.Token).ConfigureAwait(false))
-            {
-                foreach (var item in update.Contents.OfType<UsageContent>())
-                {
-                    usage ??= new UsageDetails();
-                    usage.Add(item.Details);
-                }
-
-                yield return update;
-            }
-
-            reservation?.Complete(Estimate(route.Descriptor.Price, usage));
-        }
-        finally
-        {
-            concurrency.Release();
-        }
-    }
-
-    /// <summary>Requests standard embeddings from one eligible model. Embeddings never cross models automatically.</summary>
-    public async Task<GeneratedEmbeddings<Embedding<float>>> EmbedAsync(IEnumerable<string> inputs,
-        SynapseRequestOptions? options = null, CancellationToken cancellationToken = default)
-    {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(inputs);
-        options ??= new();
-        var route = Routes(options, ModelCapabilities.Embeddings)[0];
-        using var deadline = Deadline(options, cancellationToken);
-        await concurrency.WaitAsync(deadline.Token).ConfigureAwait(false);
+        options ??= new SynapseRequestOptions();
+        RequestValidation.Validate(options);
+        var values = inputs.ToArray();
+        if (values.Length is < 1 or > 2048)
+        {
+            throw new ArgumentException("Supply between one and 2048 embedding inputs.", nameof(inputs));
+        }
+
+        long totalCharacters = 0;
+        foreach (var value in values)
+        {
+            if (value is null)
+            {
+                throw new ArgumentException("Embedding inputs cannot contain null.", nameof(inputs));
+            }
+
+            totalCharacters += value.Length;
+            if (totalCharacters > MaximumInputCharacters)
+            {
+                throw new ArgumentException("Embedding inputs exceed the supported input size.", nameof(inputs));
+            }
+        }
+
+        var plan = PlanRoutes(options, RoutingEvaluation.ForRequest(options, ModelCapabilities.Embeddings), null, true);
+        if (plan.ExecutableCandidates.Count == 0)
+        {
+            throw NoRouteException(plan, options);
+        }
+
+        var candidate = plan.ExecutableCandidates[0].Registration;
+        if (candidate.Binding.Embeddings is null)
+        {
+            throw new SynapseException(FailureKind.CapabilityUnsupported, "The selected registration has no embedding generator.");
+        }
+
+        using var deadline = CreateDeadline(options.Timeout ?? DefaultTimeout, cancellationToken);
+        await WaitForAdmissionAsync(deadline.Token, cancellationToken).ConfigureAwait(false);
         try
         {
-            using var reservation = budget?.Admit(options.CostReservation);
-            var result = await route.Binding.Embeddings!.GenerateAsync(inputs, cancellationToken: deadline.Token).ConfigureAwait(false);
-            reservation?.Complete(Estimate(route.Descriptor.Price, result.Usage));
-            return result;
+            BudgetLedger.Reservation? reservation = null;
+            var operationCost = 0m;
+            if (budget is not null && budgetPolicy is not null)
+            {
+                if (!TryEmbeddingReservation(candidate.Descriptor, values, options, out var amount, out var reason))
+                {
+                    if (budgetPolicy.RejectUnknownCost)
+                    {
+                        RecordDenial(candidate.Descriptor.Alias, "budget");
+                        throw new SynapseException(FailureKind.BudgetExceeded, "Embedding cost cannot be bounded: " + reason);
+                    }
+                }
+                else
+                {
+                    var remaining = budgetPolicy.MaxPerRequest is { } cap ? cap - operationCost : decimal.MaxValue;
+                    reservation = budget.Reserve(amount, remaining);
+                }
+            }
+
+            try
+            {
+                var result = await candidate.Binding.Embeddings.GenerateAsync(values, cancellationToken: deadline.Token).ConfigureAwait(false);
+                if (result.Count != values.Length)
+                {
+                    throw new SynapseException(FailureKind.InvalidResponse, "The provider returned an unexpected number of embeddings.");
+                }
+
+                foreach (var embedding in result)
+                {
+                    if (embedding.Vector.Length == 0 || !embedding.Vector.ToArray().All(float.IsFinite))
+                    {
+                        throw new SynapseException(FailureKind.InvalidResponse, "The provider returned an empty or non-finite embedding.");
+                    }
+                }
+
+                var usage = SynapseUsage.From(result.Usage);
+                var cost = Pricing.EstimateEmbedding(candidate.Descriptor.EmbeddingPrice, usage);
+                reservation?.Complete(cost.Amount);
+                return result;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                reservation?.Dispose();
+                throw;
+            }
+            catch (Exception exception)
+            {
+                reservation?.Dispose();
+                var mapped = ExceptionNormalizer.Normalize(exception, candidate.Binding.ErrorTranslator, cancellationToken);
+                if (mapped.Kind == FailureKind.Cancelled)
+                {
+                    throw new OperationCanceledException("The embedding operation was cancelled.", exception, cancellationToken);
+                }
+
+                throw mapped;
+            }
         }
         finally
         {
@@ -184,34 +337,21 @@ public sealed partial class SynapseClient : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>Parses one JSON value and applies application-supplied local validation. Does not silently repair output.</summary>
-    public async Task<JsonElement> AskJsonAsync(string prompt, Func<JsonElement, bool> validate,
-        SynapseRequestOptions? options = null, CancellationToken cancellationToken = default)
+    /// <summary>Returns a non-owning standard IChatClient view. Disposing the view does not dispose this client.</summary>
+    public IChatClient AsChatClient(SynapseRequestOptions? options = null) => new RoutedChatClient(this, options);
+
+    /// <summary>Creates an isolated in-memory text session bound to this snapshot. Dispose the session after use.</summary>
+    public ConversationSession CreateSession(string? model = null, SynapseRequestOptions? options = null, int retainedTurns = 16)
     {
-        ArgumentNullException.ThrowIfNull(validate);
-        var result = await AskAsync(prompt + "\nReturn a single valid JSON value without Markdown.", options, cancellationToken)
-            .ConfigureAwait(false);
-        JsonElement root;
-        try
+        ThrowIfDisposed();
+        options ??= new SynapseRequestOptions();
+        if (model is not null)
         {
-            using var parsed = JsonDocument.Parse(result);
-            root = parsed.RootElement.Clone();
-        }
-        catch (JsonException)
-        {
-            throw new SynapseException(FailureKind.InvalidResponse, "The response is not a single valid JSON value.");
+            options = options with { Model = model };
         }
 
-        if (!validate(root))
-        {
-            throw new SynapseException(FailureKind.InvalidResponse, "The JSON response failed local validation.");
-        }
-
-        return root;
+        return new ConversationSession(this, retainedTurns, options);
     }
-
-    /// <summary>Creates a non-owning Microsoft AI adapter bound to the supplied routing options.</summary>
-    public IChatClient AsChatClient(SynapseRequestOptions? options = null) => new RoutedClient(this, options);
 
     /// <inheritdoc />
     public void Dispose()
@@ -222,6 +362,8 @@ public sealed partial class SynapseClient : IDisposable, IAsyncDisposable
             {
                 owned.Dispose();
             }
+
+            concurrency.Dispose();
         }
     }
 
@@ -241,20 +383,22 @@ public sealed partial class SynapseClient : IDisposable, IAsyncDisposable
                     owned.Dispose();
                 }
             }
+
+            concurrency.Dispose();
         }
     }
 
     private IEnumerable<IDisposable> Owned()
     {
         var resources = new HashSet<IDisposable>(ReferenceEqualityComparer.Instance);
-        foreach (var model in models.Values)
+        foreach (var registration in registrations)
         {
-            if (model.Binding.OwnsChat)
+            if (registration.Binding.OwnsChat)
             {
-                resources.Add(model.Binding.Chat);
+                resources.Add(registration.Binding.Chat);
             }
 
-            if (model.Binding.OwnsEmbeddings && model.Binding.Embeddings is { } embeddings)
+            if (registration.Binding.OwnsEmbeddings && registration.Binding.Embeddings is { } embeddings)
             {
                 resources.Add(embeddings);
             }
@@ -263,52 +407,357 @@ public sealed partial class SynapseClient : IDisposable, IAsyncDisposable
         return resources;
     }
 
-    private IReadOnlyList<RouteDecision> Explain(SynapseRequestOptions options, ModelCapabilities required)
+    private async Task<SingleOutcome> GenerateSingleAsync(
+        IReadOnlyList<ChatMessage> messages,
+        SynapseRequestOptions options,
+        ChatOptions? chatOptions,
+        StructuredSpec? structured,
+        bool allowConfiguredFallback,
+        CancellationToken cancellationToken)
     {
-        var candidates = new[] { options.Model ?? primary }.Concat(options.FallbackModels)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
-        return candidates.Select(alias =>
+        ThrowIfDisposed();
+        var requirements = RoutingEvaluation.ForRequest(options, ModelCapabilities.Chat, structured: false);
+        var plan = PlanRoutes(options, requirements, structured, allowConfiguredFallback);
+        if (plan.ExecutableCandidates.Count == 0)
         {
-            string? reason = null;
-            if (!models.TryGetValue(alias, out var registration))
-            {
-                reason = "Unknown alias";
-            }
-            else if (options.AllowedModels is { } allowed && !allowed.Contains(alias, StringComparer.OrdinalIgnoreCase))
-            {
-                reason = "Excluded by the allowlist";
-            }
-            else if (options.LocalOnly && registration.Descriptor.Destination != ModelDestination.Local)
-            {
-                reason = "Excluded by the local-only policy";
-            }
-            else if (!registration.Descriptor.Capabilities.HasFlag(options.RequiredCapabilities | required))
-            {
-                reason = "Missing required capability";
-            }
+            RecordDenial(options.Model ?? primary, "policy");
+            throw NoRouteException(plan, options);
+        }
 
-            return new RouteDecision(alias, reason is null, reason ?? "Eligible");
-        }).ToArray();
-    }
-
-    private ModelRegistration[] Routes(SynapseRequestOptions options, ModelCapabilities required)
-    {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-        ArgumentOutOfRangeException.ThrowIfNegative(options.TransientRetries);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.TransientRetries, 2);
-        var routes = Explain(options, required).Where(decision => decision.Eligible)
-            .Select(decision => models[decision.Alias]).ToArray();
-        return routes.Length > 0 ? routes : throw NoRoute();
-    }
-
-    private static SynapseException NoRoute() => new(FailureKind.NoRoute, "No configured model satisfies the request policy.");
-
-    private static CancellationTokenSource Deadline(SynapseRequestOptions options, CancellationToken token)
-    {
-        var source = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var deadline = CreateDeadline(options.Timeout ?? DefaultTimeout, cancellationToken);
+        using var activity = Diagnostics.Source.StartActivity("chat");
+        await WaitForAdmissionAsync(deadline.Token, cancellationToken).ConfigureAwait(false);
+        var started = timeProvider.GetTimestamp();
         try
         {
-            source.CancelAfter(options.Timeout ?? TimeSpan.FromSeconds(90));
+            var attempts = new List<SynapseAttempt>();
+            var warnings = new List<string>();
+            SynapseException? last = null;
+            decimal operationCost = 0m;
+            var transientFailures = 0;
+            var maximumAttempts = allowConfiguredFallback && fallbackPolicy is not null ? fallbackPolicy.MaxAttempts : int.MaxValue;
+
+            for (var routeIndex = 0; routeIndex < plan.ExecutableCandidates.Count; routeIndex++)
+            {
+                var candidate = plan.ExecutableCandidates[routeIndex];
+                var descriptor = candidate.Registration.Descriptor;
+                var binding = candidate.Registration.Binding;
+                for (var retryIndex = 0; retryIndex <= options.TransientRetries; retryIndex++)
+                {
+                    if (attempts.Count >= maximumAttempts)
+                    {
+                        throw (last ?? new SynapseException(FailureKind.RateLimited, "The retry limit was reached."))
+                            .WithAttempts(attempts.ToArray());
+                    }
+
+                    EnsureDeadline(deadline.Token, cancellationToken);
+                    using var attemptDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+                    if (options.AttemptTimeout is { } attemptTimeout)
+                    {
+                        attemptDeadline.CancelAfter(attemptTimeout);
+                    }
+
+                    var attemptOptions = chatOptions?.Clone() ?? new ChatOptions();
+                    AddRequestTools(attemptOptions, options.Tools);
+                    var attemptMessages = messages.Select(message => message.Clone()).ToList();
+                    var structuredMode = candidate.StructuredMode;
+                    if (structured is not null && structuredMode is { } effectiveMode)
+                    {
+                        if (effectiveMode == StructuredOutputMode.PromptOnly)
+                        {
+                            attemptMessages.Insert(0, new ChatMessage(ChatRole.System, StructuredPrompt(structured)));
+                        }
+                        else if (effectiveMode == StructuredOutputMode.NativeSchema)
+                        {
+                            attemptOptions.ResponseFormat = ChatResponseFormat.ForJsonSchema(
+                                structured.Schema, structured.Name, structured.Description);
+                            if (descriptor.UseStrictJsonSchemaHint)
+                            {
+                                attemptOptions.AdditionalProperties ??= new AdditionalPropertiesDictionary();
+                                attemptOptions.AdditionalProperties["strict"] = true;
+                            }
+                        }
+                        else
+                        {
+                            attemptOptions.ResponseFormat = ChatResponseFormat.Json;
+                        }
+
+                        if (effectiveMode != structured.Options.Mode)
+                        {
+                            var warning = "Structured output was downgraded from " + structured.Options.Mode + " to " + effectiveMode
+                                + " by explicit fallback permission.";
+                            if (!warnings.Contains(warning, StringComparer.Ordinal))
+                            {
+                                warnings.Add(warning);
+                            }
+                        }
+                    }
+
+                    ValidateContextWindow(descriptor, binding.TokenEstimator, attemptMessages, attemptOptions);
+                    BudgetLedger.Reservation? reservation = null;
+                    if (budget is not null && budgetPolicy is not null)
+                    {
+                        if (!Pricing.TryReserve(descriptor, attemptMessages, attemptOptions, options, binding.TokenEstimator,
+                                budgetPolicy, out var reserveAmount, out var reason))
+                        {
+                            if (budgetPolicy.RejectUnknownCost)
+                            {
+                                RecordDenial(descriptor.Alias, "budget");
+                                throw new SynapseException(FailureKind.BudgetExceeded,
+                                    "Request cost cannot be bounded before inference: " + reason
+                                    + " Configure a price and maximum output tokens, supply CostReservation, or disable RejectUnknownCost.")
+                                    .WithAttempts(attempts.ToArray());
+                            }
+
+                            const string unknownWarning = "Cost could not be bounded; no local budget reservation was made for this attempt.";
+                            if (!warnings.Contains(unknownWarning, StringComparer.Ordinal))
+                            {
+                                warnings.Add(unknownWarning);
+                            }
+                        }
+                        else
+                        {
+                            var remaining = budgetPolicy.MaxPerRequest is { } cap ? cap - operationCost : decimal.MaxValue;
+                            reservation = budget.Reserve(reserveAmount, remaining);
+                        }
+                    }
+
+                    var attemptStarted = timeProvider.GetTimestamp();
+                    try
+                    {
+                        var response = await binding.Chat.GetResponseAsync(attemptMessages, attemptOptions, attemptDeadline.Token)
+                            .ConfigureAwait(false);
+                        response = NormalizeToolCallIds(response);
+                        var latency = timeProvider.GetElapsedTime(attemptStarted);
+                        var status = ResponseClassification.Classify(response);
+                        var usage = SynapseUsage.From(response.Usage);
+                        var cost = Pricing.Estimate(descriptor.Price, usage);
+                        if (reservation is not null)
+                        {
+                            reservation.Complete(cost.Amount);
+                            operationCost += reservation.ChargedAmount;
+                            if (reservation.ChargedConservatively)
+                            {
+                                cost = SynapseCost.Unknown(cost.Currency, billingUnknown: true);
+                                warnings.Add("The local budget charged the reservation because actual cost was unavailable.");
+                            }
+                        }
+
+                        attempts.Add(new SynapseAttempt(attempts.Count + 1, descriptor.Alias, true, null, latency,
+                            string.IsNullOrWhiteSpace(response.ModelId) ? descriptor.ModelId : response.ModelId,
+                            response.ResponseId, cost.Amount, reservation?.ChargedConservatively == true, false));
+                        RecordAttempt(descriptor.Alias, null, latency, false);
+                        activity?.SetTag("synapse.model.alias", descriptor.Alias);
+                        var result = new SynapseResponse(
+                            Guid.NewGuid().ToString("N"),
+                            descriptor.Alias,
+                            descriptor,
+                            response,
+                            status,
+                            attempts.ToArray(),
+                            usage,
+                            cost,
+                            timeProvider.GetElapsedTime(started),
+                            warnings.ToArray())
+                        {
+                            StructuredMode = structuredMode
+                        };
+                        RecordRequest(result);
+                        return new SingleOutcome(result, structuredMode);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        reservation?.Dispose();
+                        throw;
+                    }
+                    catch (Exception exception)
+                    {
+                        var latency = timeProvider.GetElapsedTime(attemptStarted);
+                        reservation?.Dispose();
+                        if (reservation is not null)
+                        {
+                            operationCost += reservation.ChargedAmount;
+                        }
+
+                        SynapseException mapped;
+                        if (exception is OperationCanceledException && (!deadline.Token.IsCancellationRequested || attemptDeadline.IsCancellationRequested))
+                        {
+                            mapped = new SynapseException(FailureKind.Timeout,
+                                options.AttemptTimeout is not null && !deadline.IsCancellationRequested
+                                    ? "The provider attempt exceeded its timeout."
+                                    : "The model operation exceeded its deadline.",
+                                innerException: exception);
+                        }
+                        else
+                        {
+                            mapped = ExceptionNormalizer.Normalize(exception, binding.ErrorTranslator, cancellationToken);
+                        }
+
+                        if (mapped.Kind == FailureKind.Cancelled)
+                        {
+                            throw new OperationCanceledException("The model operation was cancelled by the caller.", exception, cancellationToken);
+                        }
+
+                        attempts.Add(new SynapseAttempt(attempts.Count + 1, descriptor.Alias, false, mapped.Kind, latency,
+                            descriptor.ModelId, null, null, reservation is not null, mapped.IsTransient));
+                        RecordAttempt(descriptor.Alias, mapped.Kind, latency, mapped.IsTransient);
+                        Diagnostics.Denials.Add(1, new KeyValuePair<string, object?>("kind", mapped.Kind.ToString()));
+                        last = mapped;
+                        if (!mapped.IsTransient)
+                        {
+                            RecordRequestFailure(descriptor.Alias, mapped.Kind, timeProvider.GetElapsedTime(started));
+                            throw mapped.WithAttempts(attempts.ToArray());
+                        }
+
+                        var hasAnotherRoute = routeIndex < plan.ExecutableCandidates.Count - 1;
+                        var hasAnotherRetry = retryIndex < options.TransientRetries;
+                        if (attempts.Count >= maximumAttempts || (!hasAnotherRoute && !hasAnotherRetry))
+                        {
+                            RecordRequestFailure(descriptor.Alias, mapped.Kind, timeProvider.GetElapsedTime(started));
+                            throw mapped.WithAttempts(attempts.ToArray());
+                        }
+
+                        await DelayBeforeRetryAsync(mapped, transientFailures, deadline, cancellationToken).ConfigureAwait(false);
+                        transientFailures++;
+                        continue;
+                    }
+                }
+            }
+
+            throw (last ?? new SynapseException(FailureKind.Unknown, "No attempt completed.")).WithAttempts(attempts.ToArray());
+        }
+        finally
+        {
+            concurrency.Release();
+        }
+    }
+
+    private async Task<SynapseResponse> GenerateCachedAsync(
+        IReadOnlyList<ChatMessage> messages,
+        SynapseRequestOptions options,
+        ChatOptions? chatOptions,
+        CancellationToken cancellationToken)
+    {
+        if (cache is null)
+        {
+            throw new SynapseException(FailureKind.Configuration,
+                "Enable the exact-response cache with WithCache before using CacheMode.Use.");
+        }
+
+        if (options.Tools is { Count: > 0 } || fallbackPolicy is not null || options.FallbackModels.Count > 0
+            || options.TransientRetries > 0 || !CanCacheChatOptions(chatOptions))
+        {
+            throw new SynapseException(FailureKind.InvalidRequest,
+                "Cached requests require plain chat without tools, fallback, retries, or non-portable options.");
+        }
+
+        if (messages.Any(message => message.Contents.Any(content => content is not TextContent)))
+        {
+            throw new SynapseException(FailureKind.InvalidRequest,
+                "Cached requests accept text-only messages; tool calls, results, and attachments are not cached.");
+        }
+
+        var plan = PlanRoutes(options, RoutingEvaluation.ForRequest(options, ModelCapabilities.Chat), null, false);
+        if (plan.ExecutableCandidates.Count == 0)
+        {
+            throw NoRouteException(plan, options);
+        }
+
+        var candidate = plan.ExecutableCandidates[0].Registration;
+        var key = BuildCacheKey(candidate.Descriptor, messages, options, chatOptions);
+        if (cache.Get(key) is { } cached)
+        {
+            Diagnostics.CacheHits.Add(1, new KeyValuePair<string, object?>("alias", candidate.Descriptor.Alias));
+            var warnings = cached.Warnings.Concat(["Served from the exact-response cache; no provider was contacted."]).ToArray();
+            return cached with
+            {
+                RequestId = Guid.NewGuid().ToString("N"),
+                Attempts = [],
+                Usage = SynapseUsage.Unavailable,
+                Cost = SynapseCost.Unknown(candidate.Descriptor.Price?.Currency ?? "USD"),
+                Latency = TimeSpan.Zero,
+                Warnings = warnings,
+                CacheHit = true
+            };
+        }
+
+        Diagnostics.CacheMisses.Add(1, new KeyValuePair<string, object?>("alias", candidate.Descriptor.Alias));
+        var outcome = await GenerateSingleAsync(messages, options, chatOptions, null, allowConfiguredFallback: false, cancellationToken)
+            .ConfigureAwait(false);
+        var response = outcome.Response;
+        if (response.Status == SynapseStatus.Success && response.Alias.Equals(candidate.Descriptor.Alias, StringComparison.OrdinalIgnoreCase)
+            && response.Text.Length <= 32_000)
+        {
+            cache.Add(key, response);
+        }
+
+        return response;
+    }
+
+    private async Task DelayBeforeRetryAsync(
+        SynapseException error,
+        int failureIndex,
+        CancellationTokenSource deadline,
+        CancellationToken callerToken)
+    {
+        TimeSpan delay;
+        if (error.RetryAfter is { } serverDelay)
+        {
+            delay = serverDelay < TimeSpan.Zero ? TimeSpan.Zero : serverDelay > retry.MaxDelay ? retry.MaxDelay : serverDelay;
+        }
+        else
+        {
+            var multiplier = Math.Pow(2, Math.Min(failureIndex, 16));
+            var baseTicks = retry.BaseDelay.Ticks * multiplier;
+            var ticks = (long)Math.Min(baseTicks, (double)retry.MaxDelay.Ticks);
+            if (retry.JitterFraction > 0 && ticks > 0)
+            {
+                var factor = 1d + ((Random.Shared.NextDouble() * 2d) - 1d) * retry.JitterFraction;
+                ticks = (long)(ticks * factor);
+            }
+
+            delay = TimeSpan.FromTicks(Math.Clamp(ticks, 0L, long.MaxValue));
+        }
+
+        if (delay <= TimeSpan.Zero)
+        {
+            EnsureDeadline(deadline.Token, callerToken);
+            return;
+        }
+
+        try
+        {
+            await Task.Delay(delay, timeProvider, deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
+        {
+            throw new SynapseException(FailureKind.Timeout, "The retry delay could not complete before the operation deadline.",
+                retryAfter: error.RetryAfter);
+        }
+    }
+
+    private async Task WaitForAdmissionAsync(CancellationToken deadlineToken, CancellationToken callerToken)
+    {
+        try
+        {
+            await concurrency.WaitAsync(deadlineToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
+        {
+            throw new SynapseException(FailureKind.Timeout, "The operation exceeded its deadline while waiting for concurrency capacity.");
+        }
+        catch (OperationCanceledException)
+        {
+            throw new OperationCanceledException("The operation was cancelled by the caller while waiting for capacity.", callerToken);
+        }
+    }
+
+    private static CancellationTokenSource CreateDeadline(TimeSpan timeout, CancellationToken callerToken)
+    {
+        var source = CancellationTokenSource.CreateLinkedTokenSource(callerToken);
+        try
+        {
+            source.CancelAfter(timeout);
             return source;
         }
         catch
@@ -318,23 +767,376 @@ public sealed partial class SynapseClient : IDisposable, IAsyncDisposable
         }
     }
 
-    private static decimal? Estimate(TokenPrice? price, UsageDetails? usage) =>
-        price is not null && usage?.InputTokenCount is long input && usage.OutputTokenCount is long output
-            && input >= 0 && output >= 0 ? input * price.Input / 1_000_000m + output * price.Output / 1_000_000m : null;
-
-    private sealed class RoutedClient(SynapseClient owner, SynapseRequestOptions? options) : IChatClient
+    private static void EnsureDeadline(CancellationToken deadlineToken, CancellationToken callerToken)
     {
-        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? chatOptions = null,
+        if (callerToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("The operation was cancelled by the caller.", callerToken);
+        }
+
+        if (deadlineToken.IsCancellationRequested)
+        {
+            throw new SynapseException(FailureKind.Timeout, "The model operation exceeded its deadline.");
+        }
+    }
+
+    private static void ValidatePrompt(string prompt)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        if (prompt.Length == 0)
+        {
+            throw new ArgumentException("Prompt must not be empty.", nameof(prompt));
+        }
+
+        if (prompt.Length > MaximumInputCharacters)
+        {
+            throw new ArgumentException("Prompt exceeds the supported input size.", nameof(prompt));
+        }
+    }
+
+    private static ChatMessage[] PrepareMessages(IEnumerable<ChatMessage> messages, ChatOptions? chatOptions)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        var prepared = messages.ToArray();
+        if (prepared.Length == 0)
+        {
+            throw new ArgumentException("Provide at least one conversation message.", nameof(messages));
+        }
+
+        long characters = 0;
+        foreach (var message in prepared)
+        {
+            if (message is null)
+            {
+                throw new ArgumentException("Conversation messages cannot contain null.", nameof(messages));
+            }
+
+            foreach (var content in message.Contents)
+            {
+                if (content is TextContent text)
+                {
+                    characters += text.Text.Length;
+                }
+
+                if (characters > MaximumInputCharacters)
+                {
+                    throw new ArgumentException("Conversation messages exceed the supported input size.", nameof(messages));
+                }
+            }
+        }
+
+        if (prepared.Any(message => message.Contents.Count == 0))
+        {
+            throw new ArgumentException("Every conversation message must contain at least one content part.", nameof(messages));
+        }
+
+        if (chatOptions?.MaxOutputTokens is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(chatOptions), "MaxOutputTokens must be positive.");
+        }
+
+        if (chatOptions?.Temperature is { } temperature && !float.IsFinite(temperature))
+        {
+            throw new ArgumentOutOfRangeException(nameof(chatOptions), "Temperature must be finite.");
+        }
+
+        return prepared;
+    }
+
+    private static ChatResponse NormalizeToolCallIds(ChatResponse response)
+    {
+        // Some protocols (notably Gemini functionCall parts) do not carry a call ID. Assign a local stable-for-this-
+        // response ID so manual callers and the auto tool loop can correlate FunctionResultContent without losing
+        // provider-supplied IDs.
+        var changed = false;
+        var missing = 0;
+        foreach (var message in response.Messages)
+        {
+            if (message.Contents.IsReadOnly)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < message.Contents.Count; i++)
+            {
+                if (message.Contents[i] is FunctionCallContent call && string.IsNullOrWhiteSpace(call.CallId))
+                {
+                    message.Contents[i] = new FunctionCallContent(
+                        "synapse_call_" + Guid.NewGuid().ToString("N") + "_" + missing++,
+                        call.Name,
+                        call.Arguments)
+                    {
+                        InformationalOnly = call.InformationalOnly,
+                        Exception = call.Exception
+                    };
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            response.AdditionalProperties ??= new AdditionalPropertiesDictionary();
+            response.AdditionalProperties["synapse.localCallIds"] = true;
+        }
+
+        return response;
+    }
+
+    private static void ValidateContextWindow(
+        ModelDescriptor descriptor,
+        ITokenEstimator estimator,
+        IReadOnlyList<ChatMessage> messages,
+        ChatOptions? chatOptions)
+    {
+        if (descriptor.ContextWindowTokens is not { } window)
+        {
+            return;
+        }
+
+        var input = Pricing.EstimateInputUpperBound(messages, chatOptions, estimator);
+        var output = chatOptions?.MaxOutputTokens ?? 0;
+        if (input > window || output > window || input + output > window)
+        {
+            throw new SynapseException(FailureKind.InvalidRequest,
+                "The conservative input/output token bound exceeds the model registration's context window.");
+        }
+    }
+
+    private static void AddRequestTools(ChatOptions options, IReadOnlyList<AIFunction>? functions)
+    {
+        if (functions is null || functions.Count == 0)
+        {
+            return;
+        }
+
+        if (functions.Count > 32)
+        {
+            throw new ArgumentException("At most 32 request functions can be forwarded.", nameof(functions));
+        }
+
+        if (options.Tools is null)
+        {
+            options.Tools = [];
+        }
+
+        var names = options.Tools.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var function in functions)
+        {
+            ArgumentNullException.ThrowIfNull(function);
+            if (!names.Add(function.Name))
+            {
+                throw new ArgumentException("Function names must be unique across request and ChatOptions tools.", nameof(functions));
+            }
+
+            options.Tools.Add(function.AsDeclarationOnly());
+        }
+    }
+
+    private static bool CanCacheChatOptions(ChatOptions? options) => options is null ||
+        (options.ConversationId is null && options.ContinuationToken is null && options.RawRepresentationFactory is null
+         && options.ResponseFormat is null && options.Reasoning is null && options.Tools is not { Count: > 0 }
+         && options.AdditionalProperties is not { Count: > 0 } && options.AllowBackgroundResponses is not true);
+
+    private static string BuildCacheKey(
+        ModelDescriptor descriptor,
+        IReadOnlyList<ChatMessage> messages,
+        SynapseRequestOptions options,
+        ChatOptions? chatOptions)
+    {
+        var builder = new StringBuilder();
+        void Append(string label, string? value)
+        {
+            builder.Append(label).Append(':');
+            if (value is null)
+            {
+                builder.Append("~;");
+            }
+            else
+            {
+                builder.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value).Append(';');
+            }
+        }
+
+        Append("tenant", options.CachePartition);
+        Append("alias", descriptor.Alias);
+        Append("provider", descriptor.Provider);
+        Append("model", descriptor.ModelId);
+        Append("endpoint", descriptor.EndpointId);
+        Append("deployment", descriptor.Deployment);
+        foreach (var message in messages)
+        {
+            Append("role", message.Role.Value);
+            Append("author", message.AuthorName);
+            foreach (var content in message.Contents)
+            {
+                switch (content)
+                {
+                    case TextContent text:
+                        Append("text", text.Text);
+                        break;
+                    case FunctionCallContent call:
+                        Append("fc.id", call.CallId);
+                        Append("fc.name", call.Name);
+                        Append("fc.args", JsonValueConversion.TryToElement(call.Arguments, out var arguments)
+                            ? arguments.GetRawText() : call.Arguments?.ToString());
+                        break;
+                    case FunctionResultContent result:
+                        Append("fr.id", result.CallId);
+                        Append("fr.result", result.Result is string textResult ? textResult
+                            : JsonValueConversion.TryToElement(result.Result, out var resultValue)
+                                ? resultValue.GetRawText() : result.Result?.ToString());
+                        break;
+                    default:
+                        Append("part", content.GetType().FullName + ":" + content.ToString());
+                        break;
+                }
+            }
+        }
+
+        if (chatOptions is not null)
+        {
+            Append("instructions", chatOptions.Instructions);
+            Append("temperature", chatOptions.Temperature?.ToString("R", CultureInfo.InvariantCulture));
+            Append("max", chatOptions.MaxOutputTokens?.ToString(CultureInfo.InvariantCulture));
+            Append("topp", chatOptions.TopP?.ToString("R", CultureInfo.InvariantCulture));
+            Append("topk", chatOptions.TopK?.ToString(CultureInfo.InvariantCulture));
+            Append("frequency", chatOptions.FrequencyPenalty?.ToString("R", CultureInfo.InvariantCulture));
+            Append("presence", chatOptions.PresencePenalty?.ToString("R", CultureInfo.InvariantCulture));
+            Append("seed", chatOptions.Seed?.ToString(CultureInfo.InvariantCulture));
+            Append("stop", chatOptions.StopSequences is null ? null : string.Join("\u001f", chatOptions.StopSequences));
+            Append("multipleTools", chatOptions.AllowMultipleToolCalls?.ToString());
+            Append("toolMode", chatOptions.ToolMode?.ToString());
+        }
+
+        Append("required", options.RequiredCapabilities.ToString());
+        Append("policy", options.DataPolicy.ToString());
+        Append("timeout", options.Timeout?.ToString());
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
+    }
+
+    private static bool TryEmbeddingReservation(
+        ModelDescriptor descriptor,
+        IReadOnlyList<string> values,
+        SynapseRequestOptions options,
+        out decimal amount,
+        out string? reason)
+    {
+        amount = 0;
+        reason = null;
+        if (options.CostReservation is { } manual)
+        {
+            amount = manual;
+            return true;
+        }
+
+        if (descriptor.EmbeddingPrice is not { } price)
+        {
+            reason = "The selected embedding model has no caller-supplied EmbeddingPrice.";
+            return false;
+        }
+
+        var inputBytes = values.Sum(value => (long)Encoding.UTF8.GetByteCount(value) + 8);
+        try
+        {
+            amount = inputBytes * price.Input / 1_000_000m;
+            return amount > 0;
+        }
+        catch (OverflowException)
+        {
+            reason = "The embedding cost estimate overflowed.";
+            return false;
+        }
+    }
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+
+    private void RecordDenial(string alias, string kind)
+    {
+        Diagnostics.Denials.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("alias", alias));
+    }
+
+    private static void RecordAttempt(string alias, FailureKind? failure, TimeSpan latency, bool retryable)
+    {
+        var tags = new TagList
+        {
+            { "alias", alias },
+            { "outcome", failure is null ? "success" : "failure" },
+            { "failure", failure?.ToString() ?? "none" },
+            { "retryable", retryable }
+        };
+        Diagnostics.Attempts.Add(1, tags);
+        Diagnostics.AttemptLatency.Record(latency.TotalMilliseconds, tags);
+    }
+
+    private static void RecordRequest(SynapseResponse result)
+    {
+        var tags = new TagList { { "alias", result.Alias }, { "status", result.Status.ToString() } };
+        Diagnostics.Requests.Add(1, tags);
+        Diagnostics.Duration.Record(result.Latency.TotalMilliseconds, tags);
+        if (result.Usage.Source == UsageSource.Reported)
+        {
+            if (result.Usage.InputTokens is { } input)
+            {
+                Diagnostics.InputTokens.Add(input, new KeyValuePair<string, object?>("alias", result.Alias));
+            }
+
+            if (result.Usage.OutputTokens is { } output)
+            {
+                Diagnostics.OutputTokens.Add(output, new KeyValuePair<string, object?>("alias", result.Alias));
+            }
+        }
+
+        if (result.Cost.Amount is { } cost && result.Cost.Currency == "USD")
+        {
+            Diagnostics.EstimatedCost.Add((double)cost, new KeyValuePair<string, object?>("alias", result.Alias));
+        }
+    }
+
+    private static void RecordRequestFailure(string alias, FailureKind kind, TimeSpan elapsed)
+    {
+        var tags = new TagList { { "alias", alias }, { "status", kind.ToString() } };
+        Diagnostics.Requests.Add(1, tags);
+        Diagnostics.Duration.Record(elapsed.TotalMilliseconds, tags);
+    }
+
+    private sealed record SingleOutcome(SynapseResponse Response, StructuredOutputMode? StructuredMode);
+
+    private sealed class RoutedChatClient(SynapseClient owner, SynapseRequestOptions? options) : IChatClient
+    {
+        public async Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? chatOptions = null,
             CancellationToken cancellationToken = default) =>
-            (await owner.ChatAsync(messages, options, chatOptions, cancellationToken).ConfigureAwait(false)).Response;
+            (await owner.GenerateAsync(messages, options, chatOptions, cancellationToken).ConfigureAwait(false)).Response;
 
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
-            ChatOptions? chatOptions = null, CancellationToken cancellationToken = default) =>
-            owner.StreamAsync(messages, options, chatOptions, cancellationToken);
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? chatOptions = null,
+            CancellationToken cancellationToken = default) =>
+            owner.StreamRawAsync(messages, options, chatOptions, cancellationToken);
 
-        public object? GetService(Type serviceType, object? serviceKey = null) =>
-            serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+        public object? GetService(Type serviceType, object? serviceKey = null)
+        {
+            ArgumentNullException.ThrowIfNull(serviceType);
+            if (serviceKey is not null)
+            {
+                return null;
+            }
 
-        public void Dispose() { }
+            if (serviceType.IsInstanceOfType(this))
+            {
+                return this;
+            }
+
+            return serviceType.IsInstanceOfType(owner) ? owner : null;
+        }
+
+        public void Dispose()
+        {
+            // The view never owns the Synapse client or its provider resources.
+        }
     }
 }
+
+

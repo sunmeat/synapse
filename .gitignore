@@ -1,9 +1,11 @@
 bin/
 obj/
-artifacts/
 BenchmarkDotNet.Artifacts/
 TestResults/
 .env
 .env.*
 !.env.example
 *.user
+*.suo
+.vs/
+.idea/

@@ -1,32 +1,81 @@
-# 1.0.0 engineering review
+# 1.0.0 release review checklist
 
-Status as of 4 December 2026: package available for review. General release remains blocked on the gaps listed below.
+Status on **2026-12-15**: working repository review build, **not published** and **not release-ready for production claims**. No NuGet push, GitHub release, secret/billing change, or paid provider call was made. Version remains exactly 1.0.0. This file records actual local evidence, not CI or publication claims.
 
-| Review | Evidence | Remaining work or risk |
+## Verified evidence
+
+| Check | Actual result |
+| --- | --- |
+| Environment | Windows 11 x64 (10.0.26300); .NET SDK 11.0.101; C# compiler 5.12.0-1.26569.104; runtimes 9.0.11, 10.0.16, 11.0.1; no .NET 8 runtime installed |
+| Restore/build | `dotnet restore Sunmeat.Synapse.sln`; `dotnet build Sunmeat.Synapse.sln -c Release --no-restore` succeeded, 0 warnings / 0 errors; all four TFMs built |
+| Formatting | `dotnet format Sunmeat.Synapse.sln --verify-no-changes --no-restore` exit 0 after applying formatting |
+| Offline tests | 115 tests/project set per TFM: core 65, provider contract 30, security 12, concurrency 4, integration 4. Passed on net9.0, net10.0, net11.0: **345 passed, 0 failed, 0 skipped**. net8.0 compiled but tests not run because runtime absent locally. Evidence: [test-matrix.txt](evidence/test-matrix.txt) |
+| Coverage | Core unit-test run on net11: line 1802/2588 = **69.62%**; branch 1113/1820 = **61.15%**. Below the 90% aspiration; not inflated/excluded artificially. Evidence: [core-coverage.cobertura.xml](evidence/core-coverage.cobertura.xml) |
+| Offline examples | QuickStart, StreamingChat, StructuredOutput, ToolCalling, SmartRouting, BudgetControl, Embeddings, ModelComparison, MultiProvider executed with exit 0 using synthetic clients. LocalOllama and AspNetCore exit cleanly with prerequisite instructions when env vars absent; NativeAot executed. Live examples were not run. |
+| ASP.NET Core example smoke | Started locally with `SYNAPSE_DEMO_API_KEY` and loopback Kestrel: no-key POST `/ask` returned 401; valid-key POST returned 200 with the synthetic answer; `/ask/stream` returned 200 with SSE text and final `done:true` events. Server process was stopped afterward. |
+| Native AOT | `examples/NativeAot` published self-contained AOT for win-x64, ran with exit 0, printed `fixture: Native AOT smoke test.` Executable: **2,939,904 bytes**. Core-only smoke; provider SDKs not AOT-verified. |
+| Trimming | `examples/QuickStart` published self-contained trimmed win-x64 and ran with exit 0; output correct. Executable: **162,816 bytes**. Testing client path only; no broad provider/user-type trim claim. |
+| README/funding/docs | `python scripts/check-readme.py` passes: bilingual headings/links/install commands, exact [FUNDING.yml](https://github.com/sunmeat/synapse/blob/main/.github/FUNDING.yml), EN/UK docs tree parity, local links and secret-pattern scan |
+| Package build | `python scripts/pack-all.py artifacts` packed 9 nupkg + 9 snupkg from Release builds; warning-free per-project pack |
+| Package validation | `python scripts/check-package.py artifacts` passes: nuspec IDs/version/license/dependencies, TFM DLL/XML docs, README/icon/notices, SourceLink portable PDBs, no local path/secret pattern, no tests/runtime leaks |
+| Isolated install | Fresh temp NuGet config/cache restored all nine 1.0.0 packages **from local artifacts**, byte-equal to feed; consumer has no project references and printed `PACKAGE_SMOKE_OK` after quick start, routing, structured output, streaming, budget denial, DI, disposal and six provider HTTP fixtures |
+| Benchmarks | Actual ShortRun reports in [docs/benchmarks/raw](benchmarks/raw) and summarized in [benchmarks](benchmarks.md). Wrapper direct 261.2 ns / 952 B vs routed 4,097.3 ns / 5,545 B; routing 1–1000 aliases 1.722–407.888 µs; budget 5.515 µs / 5.8 KB; schema 2.841 µs / 1.13 KB. Host-specific, noisy, not end-to-end. |
+| Live spending | **Not authorized and not performed**: 0 live requests, unknown/zero provider cost (no invoice). No credentials supplied. Local Ollama was not running/configured. |
+
+## Package artifacts (final local build)
+
+| Package | .nupkg bytes | .snupkg bytes |
+| --- | ---: | ---: |
+| Sunmeat.Synapse | 448,036 | 110,366 |
+| Sunmeat.Synapse.OpenAI | 50,509 | 38,021 |
+| Sunmeat.Synapse.Anthropic | 38,037 | 34,683 |
+| Sunmeat.Synapse.Google | 40,016 | 35,777 |
+| Sunmeat.Synapse.XAI | 34,187 | 35,315 |
+| Sunmeat.Synapse.Ollama | 97,480 | 45,989 |
+| Sunmeat.Synapse.OpenAICompatible | 57,210 | 39,336 |
+| Sunmeat.Synapse.DependencyInjection | 24,289 | 33,412 |
+| Sunmeat.Synapse.Testing | 80,192 | 41,345 |
+
+All live under `artifacts/` in the repository workspace. Core runtime dependency is only Microsoft.Extensions.AI.Abstractions 11.1.0; no provider SDK/hosting/DI is pulled by core. Packages are not signed with a NuGet Author signature and no package-ID reservation is claimed.
+
+## Multi-stage review (roles are internal reviewers, not external certification)
+
+| Role | Findings and fixes | Evidence / remaining risk |
 | --- | --- | --- |
-| Architecture | One packable project and one assembly per target. Application-facing Microsoft AI contracts and transport isolated by file. | Provider configuration is explicit and validated offline. The public API still needs compatibility baselines before publication. |
-| AI integration | Offline HTTP fixtures cover text, Unicode, auth headers and streaming on five profiles, and ordered embeddings on OpenAI and Ollama. | No live provider calls, model downloads, model entitlement or dedicated xAI verification. Built-in adapters use direct protocol mappings. |
-| Performance | BenchmarkDotNet ShortRun compares direct and routed calls with the same test double on .NET 11 x64. | Local in-process means were about 0.51 µs direct and 2.31 µs routed, with 560 B and 2,080 B allocated. Short/noisy sample; not a network or production benchmark. |
-| Concurrency | Tests cover atomic admission, shared ownership, cancellation, session isolation and partial-stream failure. | Complete active operations before disposing. High-load and hostile-network soak remain unmeasured. |
-| FinOps | Caller supplies USD prices and reservations. Tests cover exact reconciliation, unknown usage and a competing reservation. | Logs are not billing records. No durable or distributed ledger, pricing catalog or provider invoice ceiling. |
-| Security | Endpoint validation, disabled automatic redirects, bounded response data, sanitized provider HTTP failures and explicit tool permissions. | Trust custom clients and transports. The application must enforce endpoint allowlists, tenant boundaries and tool argument validation. |
-| Developer experience | Compiled and executed offline example. Dedicated consumer installs the local package and checks routing, streaming, JSON, DI, budget and an Ollama fixture. | Caller supplies cloud keys or starts Ollama when opting into real inference. |
-| Documentation | EN/UK README and guide, package icon and MIT metadata, shared examples and funding checks. | Feature matrix marks fixture coverage, and release infrastructure does not publish to NuGet. |
-| Release verification | SDK 11.0.100 on Linux. 23 tests passed on each of .NET 8, 9, 10 and 11. The offline QuickStart also published and ran as a .NET 10 Native AOT executable on Linux x64. Separate symbol package with portable Source Link PDBs. | Windows and macOS are configured in CI. Only supported smoke paths substantiate platform-specific claims. |
+| Software architect | Initial single-package/provider-in-core design did not meet optional-module boundaries; split into core + provider packages; core depends only on AI abstractions; documented pipeline/ADR and explicit ownership. | Solution build, dependency check. Remaining: public surface is broad in core; no generic middleware plugin chain by design. |
+| AI integration specialist | Found missing OpenAI strict hint, index ordering for embeddings, ID-less Gemini function calls, and SDK retries not actually disabled by `RetryPolicy = null`. Fixed with strict additional-property hint, index-sorted embedding adapters, local call-ID normalization and `ClientRetryPolicy(0)`; Anthropic native schema not overclaimed. | 30 provider contract tests + docs matrix. Remaining: all providers fixture-only, no live verification; vision/reasoning/Anthropic advanced metadata not fixture-tested. |
+| Performance engineer | Found `ScriptedChatClient.Capture` copied the whole request list on every call (unbounded/test benchmark distortion); fixed metadata indexing and added `WithoutRequestRecording()`. Reran clean benchmarks. | Raw reports. Remaining: ShortRun noise, limited scenarios, no streaming/cache/concurrency benchmark coverage. |
+| Concurrency engineer | Verified atomic budget admission under parallel calls, bounded concurrency, waiting-cancellation permit release, early stream break release, double dispose. Documented that operations must finish before client disposal. | Concurrency/budget tests. Remaining: dispose-during-active-operation not supported; ledger/rate limits are single process. |
+| FinOps reviewer | Verified USD-only, conservative reservation, usage reconciliation, unknown-usage charge, per-operation cap, UTC rollover, no silent unknown→zero. Found/confirmed prices are caller-supplied and logs are not invoices. | Budget/pricing tests + benchmark. Remaining: no persistent/distributed ledger, provider invoice not capped, prices may be stale. |
+| Security/privacy reviewer | Added endpoint validation, HTTPS/loopback rules, LocalOnly before cache/budget, sanitized errors, descriptor no-secret test, cache tenant isolation, strict tool approval/schema limits. Fixed retry leakage from SDK. | Security tests + package scan. Remaining: caller-supplied HttpClient/own SDK trust, no independent penetration test, no prompt DLP, local inference not inherently private. |
+| Junior .NET developer | Compiled/run offline quick start and all offline examples; prerequisites show clear messages; docs cover install without keys. | Example runs. Remaining: many options/packages and long docs may overwhelm; provider live setup requires user accounts. |
+| Documentation reviewer | Rewrote full EN/UK README with required support sections, 48 docs pages per language, branding/funding; removed stale single-package guide; fixed broken/corrupt translation text; checker validates parity/links/claims wording. | `check-readme.py` + manual structure review. Remaining: translation is maintainer-authored, not professional localization; some roadmap pages intentionally concise. |
+| Release engineer | Added pinned-action CI, optional benchmarks/AOT/stress/live/publish workflows, pack-all + package checker and consumer harness; fixed exact FUNDING and MIT copyright; symbols/SourceLink/local install pass. | Local pack/package evidence. Remaining: no CI run evidence, no publication, no NuGet signing, no account-side environment/secrets configured. |
 
-## Open release gates
+## Remaining blockers and separate authorization
 
-- Provider-native JSON schema enforcement and provider-native function calls. The library offers local JSON validation and a bounded function loop for custom Microsoft AI clients.
-- Embeddings and tool verification beyond the current fixtures, and multi-process cache isolation.
-- Live compatibility, larger concurrency and transport stress scenarios, and broader trim/AOT verification.
-- Verified workflow results on the configured OS matrix and explicit release authorization.
+- **Publish/release:** separate maintainer authorization is required for NuGet/GitHub release. No publication occurred. `publish.yml` is a manual protected-environment template and was not executed.
+- **Live verification:** providers are offline-fixture verified only. Live checks require explicit authorized spend and credentials, with a selected model and cap. No claim about account access, current pricing or model-specific behavior is made.
+- **CI/platform:** workflows exist with pinned actions but have not executed here. Linux/macOS runtime verification and the .NET 8 runtime leg remain unverified locally.
+- **Coverage:** 69.62% line/61.15% branch for core tests is below the 90% target; provider modules are not merged into that number. Add focused tests before making a stronger quality claim.
+- **AOT/trimming:** core smoke passes on win-x64; provider SDKs, reflection-based structured/tool binding and other RIDs are not verified. No blanket suppression is used.
+- **Scope:** rate limiting, distributed/persistent budgets, consensus/racing, semantic cache, RAG, MCP, rich multimodal, realtime and durable memory are roadmap, not 1.0.0.
+- **Pricing/terms:** third-party licenses/terms and current prices were checked from metadata on 2026-12-15; users remain responsible for API terms, model licenses, billing and data handling. No legal/compliance guarantee.
 
-## Reproduce the package and benchmark
+## Reproduce locally
 
-```bash
-dotnet pack -c Release -o artifacts
-bash scripts/check-package.sh artifacts
-dotnet run -c Release --project benchmarks/Sunmeat.Synapse.Benchmarks -- --filter '*WrapperBenchmarks*' --job short --inProcess
+```powershell
+dotnet restore Sunmeat.Synapse.sln
+dotnet format Sunmeat.Synapse.sln --verify-no-changes --no-restore
+dotnet build Sunmeat.Synapse.sln -c Release --no-restore
+dotnet test tests/Sunmeat.Synapse.Tests -c Release -f net11.0 --no-build
+dotnet test tests/Sunmeat.Synapse.ProviderContractTests -c Release -f net11.0 --no-build
+dotnet test tests/Sunmeat.Synapse.SecurityTests -c Release -f net11.0 --no-build
+dotnet test tests/Sunmeat.Synapse.ConcurrencyTests -c Release -f net11.0 --no-build
+dotnet test tests/Sunmeat.Synapse.IntegrationTests -c Release -f net11.0 --no-build
+python scripts/check-readme.py
+python scripts/pack-all.py artifacts
+python scripts/check-package.py artifacts
 ```
 
-There is one installable `artifacts/Sunmeat.Synapse.1.0.0.nupkg` and one accompanying `artifacts/Sunmeat.Synapse.1.0.0.snupkg`. The consumer uses source mapping and verifies byte-for-byte that the installed package came from the local feed. No paid API requests were made.
+Use `bash` wrappers on Unix. For an explicitly authorized live check, configure the protected `live-provider-tests` environment, secrets, `vars.SYNAPSE_LIVE_TESTS_ENABLED=true` and dispatch `live-provider-tests.yml` with `confirm_spend=yes`; this was not done here.

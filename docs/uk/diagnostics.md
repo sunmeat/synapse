@@ -1,0 +1,7 @@
+# Діагностика
+
+Стабільні імена: `ActivitySource` і `Meter` — `Sunmeat.Synapse` версії `1.0.0`. Експортер не налаштований, мережевої телеметрії немає. Підключайте власний OpenTelemetry/ActivityListener/MeterListener. Інструменти: лічильники `synapse.requests`, `synapse.attempts`, `synapse.denials`, `synapse.cache.hits/misses`, `synapse.usage.input_tokens/output_tokens`, `synapse.cost.estimated` (USD, локальна оцінка), `synapse.tools.rounds`; гістограми `synapse.duration`, `synapse.attempt.duration`, `synapse.stream.ttft` (мс). Activities `chat`, `stream`, `budget.reset` мають лише обмежені теги trusted alias/status; без prompt.
+
+Типові виміри: alias/status/outcome/failure/retryable/kind, обмежені alias реєстру й enum. Без prompt, контенту, tool data, headers, keys, tenant/user ID, request ID чи PII. `Usage.GetSnapshot()` — локальний стан бюджету (currency/limits/spent/reserved), не рахунок і не токен-телеметрія. Відсутній usage не додається як нуль. Cost counter — лише відома USD-оцінка. ILogger у core не вбудований; додайте власний логер/middleware із очищеними `SynapseException` і метаданими. Не логуйте сирі `ChatMessage`, тіла провайдера чи inner exceptions без рев’ю.
+
+Помилки спостерігачів Activity/Meter обробляє .NET diagnostics; телеметрія не змінює результат моделі. Content tracing не реалізовано; якщо потрібен — явно додайте на межі застосунку. SDK постачальників можуть мати власні activities/metrics; уникайте подвійного інструментування. Див. [usage](usage.md), [приватність](privacy.md).

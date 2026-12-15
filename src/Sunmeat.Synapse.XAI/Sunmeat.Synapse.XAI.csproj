@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+    <Version>1.0.0</Version>
+    <PackageId>Sunmeat.Synapse.XAI</PackageId>
+    <Title>Sunmeat.Synapse.XAI</Title>
+    <Description>xAI profile for Sunmeat.Synapse using the documented OpenAI-compatible xAI API endpoint and conservative adapter capabilities.</Description>
+    <Authors>Oleksandr Zahoruiko</Authors>
+    <Company>sunmeat.dev</Company>
+    <PackageProjectUrl>https://sunmeat.dev/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/sunmeat/synapse</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>synapse.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>ai;xai;grok;llm;dotnet;sunmeat;synapse</PackageTags>
+    <Copyright>Copyright © 2026 Oleksandr Zahoruiko (sunmeat.dev)</Copyright>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sunmeat.Synapse/Sunmeat.Synapse.csproj" />
+    <ProjectReference Include="../Sunmeat.Synapse.OpenAICompatible/Sunmeat.Synapse.OpenAICompatible.csproj" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../docs/synapse.png;../../LICENSE;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
+

@@ -1,0 +1,7 @@
+# Rate limits and quotas
+
+Synapse 1.0.0 does **not** implement a local token-bucket/rate-limit subsystem or distributed quota ledger. This page is a roadmap/operational boundary, not a claim of a built-in limiter. Provider rate limits and quotas are enforced by the provider and can change; Synapse never probes models/quota with paid or background requests.
+
+What exists in 1.0.0: bounded client concurrency (`WithConcurrency`), total/attempt deadlines, opt-in bounded retries, a local atomic USD budget ledger, and Retry-After propagation for transient retry decisions. It does not rotate API keys, use multiple accounts, evade quotas, or automatically retry non-transient 4xx responses. Provider 429 maps to `SynapseException(RateLimited)` with nullable `RetryAfter` if exposed by the SDK/fixture; when retries are disabled and no fallback is configured, it is surfaced to the application.
+
+Recommended application controls: local admission/gate with a trusted tenant/user identity; bounded queues with explicit rejection; use provider account-level quotas/billing alerts; key-per-tenant isolation; backoff with Retry-After and deadline; avoid sharing account-specific state across credentials; never retry after a partial stream or side effect. In-memory controls are per process and not a multi-node guarantee. Distributed coordination and fair queueing are roadmap items. See [budgets](budgets.md) and [resilience](resilience.md).

@@ -6,23 +6,26 @@
     <PackageId>Sunmeat.Synapse</PackageId>
     <Authors>Oleksandr Zahoruiko</Authors>
     <Company>sunmeat.dev</Company>
-    <Description>Unified model access, capability-aware routing, privacy and budget controls for .NET.</Description>
-    <PackageProjectUrl>https://github.com/sunmeat/synapse</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/sunmeat/synapse.git</RepositoryUrl>
+    <Title>Sunmeat.Synapse</Title>
+    <Description>Universal AI integration, deterministic model routing, privacy and budget-aware orchestration for .NET, interoperable with Microsoft.Extensions.AI.</Description>
+    <PackageProjectUrl>https://sunmeat.dev/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/sunmeat/synapse</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>synapse.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>ai;llm;routing;chat;embeddings;openai;anthropic;gemini;ollama</PackageTags>
+    <PackageTags>ai;llm;chat;streaming;structured-output;tools;embeddings;routing;budget;dotnet</PackageTags>
+    <Copyright>Copyright © 2026 Oleksandr Zahoruiko (sunmeat.dev)</Copyright>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <None Include="../../README.md;../../README.uk.md;../../LICENSE;../../docs/synapse.png" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
+    <None Include="../../README.md;../../README.uk.md;../../LICENSE;../../THIRD-PARTY-NOTICES.md;../../docs/synapse.png" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>
