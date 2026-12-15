@@ -1,4 +1,4 @@
-name: Native AOT and trimming smoke
+﻿name: Native AOT and trimming smoke
 
 on:
   workflow_dispatch:

@@ -1,4 +1,4 @@
-name: Live provider smoke (manual, spending)
+﻿name: Live provider smoke (manual, spending)
 
 on:
   workflow_dispatch:

@@ -1,4 +1,4 @@
-name: Offline stress repeats
+﻿name: Offline stress repeats
 
 on:
   workflow_dispatch:
