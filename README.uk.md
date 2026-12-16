@@ -8,7 +8,7 @@ Synapse — сучасна модульна бібліотека інтегра�
 
 Без обов'язкового впровадження залежностей. Без обов'язкового шлюзу. Без прихованих платних запитів. Ліцензія MIT. Зовнішні AI-сервіси можуть стягувати плату за використання.
 
-[![NuGet](https://img.shields.io/badge/NuGet-1.0.0_local_review_build-blue)](https://github.com/sunmeat/synapse/blob/main/artifacts/Sunmeat.Synapse.1.0.0.nupkg)
+[![NuGet](https://img.shields.io/nuget/v/Sunmeat.Synapse?label=NuGet)](https://www.nuget.org/packages/Sunmeat.Synapse/)
 [![CI](https://github.com/sunmeat/synapse/actions/workflows/ci.yml/badge.svg)](https://github.com/sunmeat/synapse/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/sunmeat/synapse/blob/main/LICENSE)
 [![.NET build](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010%20%7C%2011-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
@@ -16,7 +16,7 @@ Synapse — сучасна модульна бібліотека інтегра�
 
 [English](https://github.com/sunmeat/synapse/blob/main/README.md)
 
-> **Статус:** 1.0.0 — збірка для перевірки в репозиторії. Вона **не опублікована в NuGet**, GitHub release не створювався. Адаптери постачальників перевірені офлайн-фікстурами; доступ до живих акаунтів і витрати не авторизовані. Матриця доказів — у [сумісності](https://github.com/sunmeat/synapse/blob/main/docs/uk/compatibility.md).
+> **Статус:** версія 1.0.0 опублікована на [NuGet](https://www.nuget.org/packages/Sunmeat.Synapse/). Адаптери постачальників перевірені офлайн-фікстурами; це не означає перевірку всіх живих сервісів. Матриця доказів — у [сумісності](docs/uk/compatibility.md).
 
 ## Чому Synapse
 
@@ -29,13 +29,13 @@ Synapse — сучасна модульна бібліотека інтегра�
 
 ## Встановлення
 
-Один пакет містить ядро, усі адаптери постачальників, DI-хелпер і тестовий toolkit. Після публікації встановлення виконується однією командою:
+Один пакет містить ядро, усі адаптери постачальників, DI-хелпер і тестовий toolkit. Встановіть його з NuGet однією командою:
 
 ```shell
 dotnet add package Sunmeat.Synapse
 ```
 
-До окремого дозволу на публікацію зберіть і використовуйте локальний feed із кореня репозиторію:
+Альтернативно зберіть пакет і використайте локальне джерело з кореня репозиторію:
 
 ```powershell
 dotnet restore Sunmeat.Synapse.sln
@@ -474,9 +474,9 @@ Assert.Equal("Hello from the test model.", await ai.AskAsync("Hello"));
 
 ## Екосистема
 
-Незалежні .NET-бібліотеки зі спільною філософією простого API, модульності та відкритого коду. Статус перевірено 2026-12-15 за GitHub-репозиторієм і реєстрацією NuGet.
+Незалежні .NET-бібліотеки зі спільною філософією простого API, модульності та відкритого коду.
 
-| Бібліотека | Призначення | Перевірений стан |
+| Бібліотека | Призначення | NuGet / Стан |
 | --- | --- | --- |
 | [Sunmeat.Prism](https://github.com/sunmeat/prism) | Серіалізація та конвертація форматів | NuGet 1.0.2 |
 | [Sunmeat.Pulse](https://github.com/sunmeat/pulse) | Структуроване логування | NuGet 1.0.0 |
@@ -489,11 +489,11 @@ Assert.Equal("Hello from the test model.", await ai.AskAsync("Hello"));
 | [Sunmeat.Vault](https://github.com/sunmeat/vault) | Безпечне сховище секретів | NuGet 1.0.0 |
 | [Sunmeat.Nexus](https://github.com/sunmeat/nexus) | HTTP та API-комунікація | NuGet 1.0.0 |
 | [Sunmeat.Portal](https://github.com/sunmeat/portal) | Файлові системи й сховища | NuGet 1.0.0 |
-| [Sunmeat.Scribe](https://github.com/sunmeat/scribe) | Генерація документів | Репозиторій існує; пакет NuGet 2026-12-15 не знайдено |
-| [Sunmeat.Flux](https://github.com/sunmeat/flux) | Mediator, CQRS та event bus | NuGet 1.0.0 |
-| [Sunmeat.Synapse](https://github.com/sunmeat/synapse) **цей проєкт** | Універсальна AI-інтеграція й маршрутизація | Збірка для рев’ю 1.0.0; не опубліковано |
+| [Sunmeat.Scribe](https://github.com/sunmeat/scribe) | Генерація документів | У розробці; не опубліковано |
+| [Sunmeat.Flux](https://github.com/sunmeat/flux) | Mediator, CQRS та event bus | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Flux/) |
+| [Sunmeat.Synapse](https://github.com/sunmeat/synapse) **цей проєкт** | Універсальна AI-інтеграція й маршрутизація | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Synapse/) |
 
-Synapse не має обов’язкової залежності від жодного іншого пакета Sunmeat. Опубліковані версії — зовнішні факти станом на цю дату й можуть змінюватися. Див. [екосистема](https://github.com/sunmeat/synapse/blob/main/docs/uk/ecosystem.md).
+Synapse не має обов’язкової залежності від жодного іншого пакета Sunmeat. Версії пакетів можуть змінюватися. [Сайт екосистеми](https://sunmeat.dev/dotnet) · [Усі опубліковані пакети](https://www.nuget.org/profiles/sunmeat).
 
 ---
 
