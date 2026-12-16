@@ -489,7 +489,7 @@ Independent .NET libraries sharing a simple-API, modular, open-source philosophy
 | [Sunmeat.Vault](https://github.com/sunmeat/vault) | Secure secret storage | NuGet 1.0.0 |
 | [Sunmeat.Nexus](https://github.com/sunmeat/nexus) | HTTP and API communication | NuGet 1.0.0 |
 | [Sunmeat.Portal](https://github.com/sunmeat/portal) | File systems and storage | NuGet 1.0.0 |
-| [Sunmeat.Scribe](https://github.com/sunmeat/scribe) | Document generation | In development; not published |
+| [Sunmeat.Scribe](https://github.com/sunmeat/scribe) | Document generation and processing | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Scribe/1.0.0) |
 | [Sunmeat.Flux](https://github.com/sunmeat/flux) | Mediator, CQRS and event bus | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Flux/) |
 | [Sunmeat.Synapse](https://github.com/sunmeat/synapse) **this project** | Universal AI integration and routing | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Synapse/) |
 
