@@ -1,6 +1,6 @@
 # OpenAI
 
-Пакет `Sunmeat.Synapse.OpenAI` 1.0.0. Використовує офіційний `OpenAI` 2.15.0 і `Microsoft.Extensions.AI.OpenAI` 11.1.0, формат Chat Completions. Внутрішні повтори SDK явно вимкнені `ClientRetryPolicy(0)`; повторами керує Synapse. `RetryPolicy = null` означав би типову політику SDK, тому встановлено явний нуль.
+Модуль `Sunmeat.Synapse.OpenAI` у єдиному пакеті `Sunmeat.Synapse` 1.0.0 використовує офіційний `OpenAI` 2.15.0 і `Microsoft.Extensions.AI.OpenAI` 11.1.0, формат Chat Completions. Внутрішні повтори SDK явно вимкнені `ClientRetryPolicy(0)`; повторами керує Synapse. `RetryPolicy = null` означав би типову політику SDK, тому встановлено явний нуль.
 
 ```csharp
 using Sunmeat.Synapse;

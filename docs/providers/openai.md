@@ -1,6 +1,6 @@
 # OpenAI
 
-Package: `Sunmeat.Synapse.OpenAI` 1.0.0. Uses official `OpenAI` 2.15.0 with `Microsoft.Extensions.AI.OpenAI` 11.1.0, Chat Completions wire format. SDK internal retry policy is explicitly `ClientRetryPolicy(0)`; Synapse owns retries. A null RetryPolicy would have meant "SDK default", so the code sets an explicit zero-retry policy.
+Module `Sunmeat.Synapse.OpenAI` inside the unified `Sunmeat.Synapse` 1.0.0 package uses official `OpenAI` 2.15.0 with `Microsoft.Extensions.AI.OpenAI` 11.1.0, Chat Completions wire format. SDK internal retry policy is explicitly `ClientRetryPolicy(0)`; Synapse owns retries. A null RetryPolicy would have meant "SDK default", so the code sets an explicit zero-retry policy.
 
 ```csharp
 using Sunmeat.Synapse;

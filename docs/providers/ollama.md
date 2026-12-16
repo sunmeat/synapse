@@ -1,6 +1,6 @@
 # Ollama (native API)
 
-Package `Sunmeat.Synapse.Ollama` 1.0.0 uses direct HTTP to native Ollama endpoints: `POST /api/chat`, `POST /api/embed`, and NDJSON streaming. It does not use a provider SDK. Install the package and use an already running server with an already installed model. Synapse never starts Ollama, downloads weights or pulls models.
+Module `Sunmeat.Synapse.Ollama` inside the unified `Sunmeat.Synapse` 1.0.0 package uses direct HTTP to native Ollama endpoints: `POST /api/chat`, `POST /api/embed`, and NDJSON streaming. It does not use a provider SDK. Install `Sunmeat.Synapse` and use an already running server with an already installed model. Synapse never starts Ollama, downloads weights or pulls models.
 
 ```csharp
 using Sunmeat.Synapse;

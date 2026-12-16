@@ -1,6 +1,6 @@
 # Architecture and decisions
 
-The design separates provider protocol translation from orchestration. Core sees only `IChatClient`, `IEmbeddingGenerator<string, Embedding<float>>`, Microsoft.Extensions.AI content objects, its own immutable registration descriptors and policy types. Provider modules own their SDK dependencies and endpoint wire rules; none is referenced by core. Optional DI and Testing packages depend on core, never the reverse.
+The design separates provider protocol translation from orchestration. Core sees only `IChatClient`, `IEmbeddingGenerator<string, Embedding<float>>`, Microsoft.Extensions.AI content objects, its own immutable registration descriptors and policy types. Provider modules own their SDK dependencies and endpoint wire rules; none is referenced by core. The optional DI and Testing module assemblies depend on core, never the reverse; all assemblies ship in the single Sunmeat.Synapse package.
 
 ## Request data flow
 
@@ -28,7 +28,7 @@ Streaming follows a single-route path. It never falls back after any visible upd
 | Decision | Rationale | Consequence |
 | --- | --- | --- |
 | Use Microsoft.Extensions.AI contracts | Respect existing .NET AI ecosystem and preserve rich content | Core depends on AI abstractions; tests and adapters share content types |
-| Package providers separately | Core stays small and no SDK is mandatory | Consumers install explicit provider modules |
+| Separate module assemblies, one package | Modular source and small API boundaries | One Sunmeat.Synapse install provides every adapter; internal projects are not separately packable |
 | Immutable alias registry snapshots | Predictable routing and thread safety | `Build()` transfers configuration; builder cannot be mutated afterward |
 | Explicit data destination policy | Local-only must fail closed and never leak to a remote gateway | Unknown policy or destination is denied; locality is application-declared |
 | Disable provider SDK retries | Attempts, cost and fallback must be observable | Built-in adapters create zero-retry SDK clients |

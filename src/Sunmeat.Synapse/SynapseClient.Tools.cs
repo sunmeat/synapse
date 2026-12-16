@@ -158,7 +158,7 @@ public sealed partial class SynapseClient
                 bool approved;
                 try
                 {
-                    approved = await options.ApproveToolCall(new ToolApprovalRequest(pair.Call, pair.Function, round), cancellationToken)
+                    approved = await options.ApproveToolCall(new ToolApprovalRequest(pair.Call, pair.Function, round), operationDeadline.Token)
                         .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

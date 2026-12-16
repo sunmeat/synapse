@@ -115,8 +115,7 @@ public sealed class ConversationSession : IDisposable, IAsyncDisposable
         while (history.Count > retainedTurns * 2)
         {
             // Sessions retain only user/assistant text pairs; remove complete pairs from the oldest turn.
-            var removable = history.Count >= 2 && history[0].Role == ChatRole.User && history[1].Role == ChatRole.Assistant ? 2 : 1;
-            history.RemoveRange(0, removable);
+            history.RemoveRange(0, 2);
         }
     }
 }

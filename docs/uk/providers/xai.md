@@ -1,6 +1,6 @@
 # xAI
 
-Пакет `Sunmeat.Synapse.XAI` 1.0.0 — профіль над `Sunmeat.Synapse.OpenAICompatible`, що використовує задокументовану OpenAI-сумісну кінцеву точку xAI `https://api.x.ai/v1`. Він не копіює OpenAI SDK і не заявляє xAI-специфічні функції поза сумісною підмножиною.
+Модуль `Sunmeat.Synapse.XAI` у єдиному пакеті `Sunmeat.Synapse` 1.0.0 — профіль над `Sunmeat.Synapse.OpenAICompatible`, що використовує задокументовану OpenAI-сумісну кінцеву точку xAI `https://api.x.ai/v1`. Він не копіює OpenAI SDK і не заявляє xAI-специфічні функції поза сумісною підмножиною.
 
 ```csharp
 using Sunmeat.Synapse;

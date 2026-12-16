@@ -29,30 +29,22 @@ Synapse — сучасна модульна бібліотека інтегра�
 
 ## Встановлення
 
-Наведені нижче ID пакетів є запланованими ID NuGet. До публікації зберіть і використовуйте локальний feed:
+Один пакет містить ядро, усі адаптери постачальників, DI-хелпер і тестовий toolkit. Після публікації встановлення виконується однією командою:
+
+```shell
+dotnet add package Sunmeat.Synapse
+```
+
+До окремого дозволу на публікацію зберіть і використовуйте локальний feed із кореня репозиторію:
 
 ```powershell
 dotnet restore Sunmeat.Synapse.sln
 dotnet build Sunmeat.Synapse.sln -c Release --no-restore
-dotnet pack Sunmeat.Synapse.sln -c Release --no-build -o artifacts
+python scripts/pack-all.py artifacts
 dotnet add package Sunmeat.Synapse --version 1.0.0 --source ./artifacts
 ```
 
-Після окремого дозволу на публікацію звичайні команди такі:
-
-```shell
-dotnet add package Sunmeat.Synapse --version 1.0.0
-dotnet add package Sunmeat.Synapse.OpenAI --version 1.0.0
-dotnet add package Sunmeat.Synapse.Anthropic --version 1.0.0
-dotnet add package Sunmeat.Synapse.Google --version 1.0.0
-dotnet add package Sunmeat.Synapse.Ollama --version 1.0.0
-dotnet add package Sunmeat.Synapse.OpenAICompatible --version 1.0.0
-dotnet add package Sunmeat.Synapse.XAI --version 1.0.0
-dotnet add package Sunmeat.Synapse.DependencyInjection --version 1.0.0
-dotnet add package Sunmeat.Synapse.Testing --version 1.0.0
-```
-
-Core має одну runtime-залежність: `Microsoft.Extensions.AI.Abstractions` 11.1.0. Встановлюйте лише потрібний модуль постачальника.
+**Окремих NuGet-залежностей `Sunmeat.Synapse.*` немає.** Один пакет містить усі дев’ять DLL модулів і їхню XML-документацію; SDK постачальників, `Microsoft.Extensions.AI.Abstractions` й необов’язкові DI abstractions є сторонніми транзитивними залежностями. Простори імен на кшталт `Sunmeat.Synapse.OpenAI` лишаються для сумісності API.
 
 ## Офлайн-швидкий старт
 
@@ -310,6 +302,24 @@ Console.WriteLine($"spent today {snapshot.SpentToday}, reserved {snapshot.Reserv
 
 Перед викликом постачальника Synapse резервує обережну верхню оцінку з наданих цін, верхньої межі байтів повідомлень/схем інструментів і `MaxOutputTokens` (або явного `CostReservation`). Невідома ціна чи необмежений вивід відхиляються в суворому режимі. Резервації звіряються зі звітом usage; відсутній облік чи неоднозначний збій списують резервацію консервативно, а `Cost` лишається невідомою, а не нульовою. Журнал процес-локальний і лише USD. Це не ліміт рахунку постачальника: його правила, скасована робота або usage понад межу можуть перевищити оцінку. Див. [ціноутворення](https://github.com/sunmeat/synapse/blob/main/docs/uk/pricing.md), [облік токенів](https://github.com/sunmeat/synapse/blob/main/docs/uk/usage.md) і [бюджети](https://github.com/sunmeat/synapse/blob/main/docs/uk/budgets.md).
 
+## Обмеження частоти
+
+```csharp
+await using var limited = Synapse.Create()
+    .UseChatClient(pricedDescriptor, chatClient)
+    .RateLimit(rate => rate
+        .Requests(60, TimeSpan.FromMinutes(1))
+        .MaxConcurrent(8)
+        .Provider("fixture", provider => provider.MaxConcurrent(4))
+        .Model("primary", model => model.Requests(20, TimeSpan.FromMinutes(1)))
+        .PerTenant())
+    .Build();
+
+var answer = await limited.AskAsync("Hello", new SynapseRequestOptions { RateLimitPartition = "tenant-a" });
+```
+
+Локальний limiter підтримує ковзне вікно запитів, scopes для постачальника й моделі, обмеження одночасних спроб і необов’язкові per-tenant бакети. Кожна спроба повтору, fallback чи раунду tools отримує новий request permit; streaming тримає concurrency permit до звільнення enumerator. Очікування враховує deadline операції й скасування викликачем. Із `PerTenant()` потрібен непорожній перевірений застосунком `RateLimitPartition`, а кількість розділів обмежена (типово 1024). Ліміти — процес-локальний стан, не міжвузлова квота й не гарантія рахунку постачальника. Див. [обмеження частоти](https://github.com/sunmeat/synapse/blob/main/docs/uk/rate-limits.md).
+
 ## Шаблони запитів
 
 ```csharp
@@ -397,23 +407,25 @@ Assert.Equal("Hello from the test model.", await ai.AskAsync("Hello"));
 
 ## Доступні пакети
 
-| Пакет | Призначення | Runtime-залежності |
-| --- | --- | --- |
-| [Sunmeat.Synapse](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse) | Core, маршрутизація, політики, бюджети, структурований вивід, tools, кеш, сесії | Microsoft.Extensions.AI.Abstractions |
-| [Sunmeat.Synapse.OpenAI](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.OpenAI) | Адаптер офіційного OpenAI SDK (Chat Completions) | OpenAI, Microsoft.Extensions.AI.OpenAI |
-| [Sunmeat.Synapse.Anthropic](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Anthropic) | Адаптер офіційного Anthropic SDK (Messages) | Anthropic |
-| [Sunmeat.Synapse.Google](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Google) | Gemini Developer API через офіційний Google GenAI SDK | Google.GenAI |
-| [Sunmeat.Synapse.Ollama](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Ollama) | Нативний Ollama: чат, streaming, tools, JSON format, embeddings | Лише Microsoft.Extensions.AI.Abstractions |
-| [Sunmeat.Synapse.OpenAICompatible](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.OpenAICompatible) | Явний перевірений профіль Chat Completions | OpenAI, Microsoft.Extensions.AI.OpenAI |
-| [Sunmeat.Synapse.XAI](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.XAI) | Профіль xAI через спільний сумісний транспорт | OpenAICompatible |
-| [Sunmeat.Synapse.DependencyInjection](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.DependencyInjection) | Необов’язкова реєстрація Microsoft DI (singleton/keyed) | DI abstractions |
-| [Sunmeat.Synapse.Testing](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Testing) | Scripted-дублери чату/embeddings | Core + AI abstractions |
+Один NuGet-пакет версії **1.0.0** для `net8.0`, `net9.0`, `net10.0` і `net11.0`. Таблиця перелічує DLL і простори імен **усередині** цього пакета, а не окремі пакети для встановлення.
 
-Усі пакети мають версію **1.0.0**. Див. [пакети](https://github.com/sunmeat/synapse/blob/main/docs/uk/packages.md). OpenTelemetry, Prompts, Retrieval, аудіо/зображення/відео, MCP, розподілені журнали й хостований шлюз — пункти дорожньої карти, а не порожні пакети.
+| Модуль усередині Sunmeat.Synapse | Призначення |
+| --- | --- |
+| [Sunmeat.Synapse](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse) | Core API, маршрутизація, приватність, rate limits, бюджети, structured output, tools, cache, sessions, prompts, діагностика |
+| [Sunmeat.Synapse.OpenAI](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.OpenAI) | Адаптер офіційного OpenAI SDK (Chat Completions) |
+| [Sunmeat.Synapse.Anthropic](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Anthropic) | Адаптер офіційного Anthropic SDK (Messages) |
+| [Sunmeat.Synapse.Google](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Google) | Gemini Developer API через офіційний Google GenAI SDK |
+| [Sunmeat.Synapse.Ollama](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Ollama) | Нативний Ollama: чат, streaming, tools, JSON format, embeddings, зображення |
+| [Sunmeat.Synapse.OpenAICompatible](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.OpenAICompatible) | Явний перевірений профіль Chat Completions |
+| [Sunmeat.Synapse.XAI](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.XAI) | Профіль xAI через спільний сумісний транспорт |
+| [Sunmeat.Synapse.DependencyInjection](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.DependencyInjection) | Необов’язкова реєстрація Microsoft DI (singleton/keyed) |
+| [Sunmeat.Synapse.Testing](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Testing) | Scripted-дублери чату/embeddings |
+
+Сторонні runtime-залежності: `Microsoft.Extensions.AI.Abstractions` 11.1.0, `Microsoft.Extensions.AI.OpenAI` 11.1.0, `Microsoft.Extensions.DependencyInjection.Abstractions` 10.0.16, `OpenAI` 2.15.0, `Anthropic` 13.21.0, `Google.GenAI` 2.5.0. Жодної залежності від іншого пакета `Sunmeat.Synapse.*` немає. Перелік DLL і TFM — у [пакетах](https://github.com/sunmeat/synapse/blob/main/docs/uk/packages.md). OpenTelemetry, Retrieval, генерація аудіо/зображень/відео, MCP, розподілені журнали й хостований шлюз — дорожня карта.
 
 ## Сумісність
 
-Усі бібліотечні пакети компілюються для `net8.0`, `net9.0`, `net10.0` і `net11.0` із SDK 11.0.101. Локальні тести виконувались на .NET 9, 10 і 11, бо .NET 8 runtime на цій машині відсутній. GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) на коміті `a4dd026` успішно пройшов format/build/tests/examples/README/pack/ізольовану перевірку пакетів на Ubuntu, Windows і macOS з runtime .NET 8–11 (включно з тестовою гілкою net8). Локальна перевірка — Windows 11 x64 із SDK 11.0.101.
+Бібліотечний пакет компілюється для `net8.0`, `net9.0`, `net10.0` і `net11.0` із SDK 11.0.101. Локальні тести виконувались на .NET 9, 10 і 11, бо .NET 8 runtime спочатку був відсутній; пізніше .NET 8 runtime встановлено локально для перевірки ізольованого споживача пакета. GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) на коміті `a4dd026` успішно пройшов format/build/tests/examples/README/pack/ізольовану перевірку пакетів на Ubuntu, Windows і macOS з runtime .NET 8–11. Цей доказ передує об’єднанню пакета; фінальний запуск після рефакторингу наведено в чеклісті релізу.
 
 | Область | Стан на 2026-12-15 |
 | --- | --- |

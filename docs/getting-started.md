@@ -1,6 +1,6 @@
 # Getting started
 
-Sunmeat.Synapse 1.0.0 is a repository review build, not a published NuGet release. Build the solution with .NET SDK 11.0.101, pack to `artifacts/`, then add the local package. The library packages compile for net8.0, net9.0, net10.0 and net11.0. The core package only depends on Microsoft.Extensions.AI.Abstractions.
+Sunmeat.Synapse 1.0.0 is a repository review build, not a published NuGet release. Build the solution with .NET SDK 11.0.101, pack to `artifacts/`, then add the local package. The single Sunmeat.Synapse package compiles for net8.0, net9.0, net10.0 and net11.0 and includes every provider adapter, DI and Testing module.
 
 ## Offline first path
 
@@ -23,7 +23,7 @@ dotnet pack Sunmeat.Synapse.sln -c Release --no-build -o artifacts
 dotnet add package Sunmeat.Synapse --version 1.0.0 --source ./artifacts
 ```
 
-After a separately authorized NuGet publication, omit `--source ./artifacts`. Install only the provider package you need, for example `Sunmeat.Synapse.Ollama`. Local Ollama must already be running with an installed model; Synapse does not start servers or download models.
+After a separately authorized NuGet publication use `dotnet add package Sunmeat.Synapse`. The package includes every adapter; there is no separate provider-package install. Local Ollama must already be running with an installed model; Synapse does not start servers or download models.
 
 ## Next steps
 

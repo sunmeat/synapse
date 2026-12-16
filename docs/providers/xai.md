@@ -1,6 +1,6 @@
 # xAI
 
-Package `Sunmeat.Synapse.XAI` 1.0.0 is a profile over `Sunmeat.Synapse.OpenAICompatible`, using the documented OpenAI-compatible xAI endpoint `https://api.x.ai/v1`. It does not copy the OpenAI SDK and does not claim xAI-specific API features beyond the compatible subset.
+Module `Sunmeat.Synapse.XAI` inside the unified `Sunmeat.Synapse` 1.0.0 package is a profile over `Sunmeat.Synapse.OpenAICompatible`, using the documented OpenAI-compatible xAI endpoint `https://api.x.ai/v1`. It does not copy the OpenAI SDK and does not claim xAI-specific API features beyond the compatible subset.
 
 ```csharp
 using Sunmeat.Synapse;

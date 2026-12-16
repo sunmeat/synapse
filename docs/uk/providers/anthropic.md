@@ -1,6 +1,6 @@
 # Anthropic
 
-Пакет `Sunmeat.Synapse.Anthropic` 1.0.0 використовує офіційний `Anthropic` SDK 13.21.0 і його адаптер Microsoft.Extensions.AI над Messages API. `MaxRetries` SDK явно нульовий, адаптер володіє SDK-клієнтом.
+Модуль `Sunmeat.Synapse.Anthropic` у єдиному пакеті `Sunmeat.Synapse` 1.0.0 використовує офіційний `Anthropic` SDK 13.21.0 і його адаптер Microsoft.Extensions.AI над Messages API. `MaxRetries` SDK явно нульовий, адаптер володіє SDK-клієнтом.
 
 ```csharp
 using Sunmeat.Synapse;

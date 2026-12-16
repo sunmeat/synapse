@@ -20,6 +20,7 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
     private readonly IReadOnlyList<ModelRegistration> registrations;
     private readonly string primary;
     private readonly SemaphoreSlim concurrency;
+    private readonly LocalRateLimiter? rateLimiter;
     private readonly BudgetLedger? budget;
     private readonly BudgetPolicy? budgetPolicy;
     private readonly ExactResponseCache? cache;
@@ -39,7 +40,8 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
         RoutingPolicy? routing,
         FallbackPolicy? fallbackPolicy,
         RetryOptions retry,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        LocalRateLimiter? rateLimiter)
     {
         this.registrations = registrations;
         models = registrations.ToDictionary(registration => registration.Descriptor.Alias, StringComparer.OrdinalIgnoreCase);
@@ -52,6 +54,7 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
         this.fallbackPolicy = fallbackPolicy;
         this.retry = retry;
         this.timeProvider = timeProvider;
+        this.rateLimiter = rateLimiter;
         Models = new ModelRegistry(registrations.Select(registration => registration.Descriptor).ToArray());
         Router = new SynapseRouter(this);
         Usage = new SynapseUsageTracker(budget);
@@ -109,7 +112,7 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
         options ??= new SynapseRequestOptions();
         RequestValidation.Validate(options);
         var prepared = PrepareMessages(messages, chatOptions);
-        if (options.ToolExecution == ToolExecutionMode.Auto && options.Tools is { Count: > 0 })
+        if (options.ToolExecution == ToolExecutionMode.Auto)
         {
             return await GenerateWithToolsAsync(prepared, options, chatOptions, cancellationToken).ConfigureAwait(false);
         }
@@ -274,6 +277,8 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
         await WaitForAdmissionAsync(deadline.Token, cancellationToken).ConfigureAwait(false);
         try
         {
+            using var rateLease = await AcquireRateLimitAsync(candidate.Descriptor, options.RateLimitPartition,
+                deadline.Token, cancellationToken).ConfigureAwait(false);
             BudgetLedger.Reservation? reservation = null;
             var operationCost = 0m;
             if (budget is not null && budgetPolicy is not null)
@@ -364,6 +369,7 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
             }
 
             concurrency.Dispose();
+            rateLimiter?.Dispose();
         }
     }
 
@@ -385,6 +391,7 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
             }
 
             concurrency.Dispose();
+            rateLimiter?.Dispose();
         }
     }
 
@@ -451,6 +458,8 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
                     }
 
                     EnsureDeadline(deadline.Token, cancellationToken);
+                    using var rateLease = await AcquireRateLimitAsync(descriptor, options.RateLimitPartition,
+                        deadline.Token, cancellationToken).ConfigureAwait(false);
                     using var attemptDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
                     if (options.AttemptTimeout is { } attemptTimeout)
                     {
@@ -752,6 +761,31 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
         }
     }
 
+    private async Task<IDisposable?> AcquireRateLimitAsync(ModelDescriptor descriptor, string? partition,
+        CancellationToken deadlineToken, CancellationToken callerToken)
+    {
+        if (rateLimiter is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await rateLimiter.AcquireAsync(descriptor, partition, deadlineToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
+        {
+            RecordDenial(descriptor.Alias, "rate_limit");
+            throw new SynapseException(FailureKind.Timeout,
+                "The operation exceeded its deadline while waiting for local rate-limit admission.");
+        }
+        catch (OperationCanceledException)
+        {
+            throw new OperationCanceledException("The operation was cancelled by the caller while waiting for local rate-limit admission.",
+                callerToken);
+        }
+    }
+
     private static CancellationTokenSource CreateDeadline(TimeSpan timeout, CancellationToken callerToken)
     {
         var source = CancellationTokenSource.CreateLinkedTokenSource(callerToken);
@@ -968,29 +1002,9 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
         {
             Append("role", message.Role.Value);
             Append("author", message.AuthorName);
-            foreach (var content in message.Contents)
+            foreach (var text in message.Contents.Cast<TextContent>())
             {
-                switch (content)
-                {
-                    case TextContent text:
-                        Append("text", text.Text);
-                        break;
-                    case FunctionCallContent call:
-                        Append("fc.id", call.CallId);
-                        Append("fc.name", call.Name);
-                        Append("fc.args", JsonValueConversion.TryToElement(call.Arguments, out var arguments)
-                            ? arguments.GetRawText() : call.Arguments?.ToString());
-                        break;
-                    case FunctionResultContent result:
-                        Append("fr.id", result.CallId);
-                        Append("fr.result", result.Result is string textResult ? textResult
-                            : JsonValueConversion.TryToElement(result.Result, out var resultValue)
-                                ? resultValue.GetRawText() : result.Result?.ToString());
-                        break;
-                    default:
-                        Append("part", content.GetType().FullName + ":" + content.ToString());
-                        break;
-                }
+                Append("text", text.Text);
             }
         }
 
@@ -1138,5 +1152,3 @@ public sealed partial class SynapseClient : ISynapseClient, IChatClient
         }
     }
 }
-
-

@@ -1,6 +1,6 @@
 # Anthropic
 
-Package `Sunmeat.Synapse.Anthropic` 1.0.0 uses official `Anthropic` SDK 13.21.0 and its Microsoft.Extensions.AI adapter over the Messages API. The SDK `MaxRetries` is explicitly zero and the adapter owns the SDK client.
+Module `Sunmeat.Synapse.Anthropic` inside the unified `Sunmeat.Synapse` 1.0.0 package uses official `Anthropic` SDK 13.21.0 and its Microsoft.Extensions.AI adapter over the Messages API. The SDK `MaxRetries` is explicitly zero and the adapter owns the SDK client.
 
 ```csharp
 using Sunmeat.Synapse;

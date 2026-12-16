@@ -36,7 +36,7 @@ Transitive packages and their licenses are listed in [THIRD-PARTY-NOTICES.md](ht
 | Typed structured output with local validation | Provider-specific or framework-specific | One typed API, explicit enforcement mode/fallback warning, schema path errors and budgeted repair |
 | Safe local tool opt-in | Agent frameworks offer broad loops/tools | Small allowlisted loop with approval callback and explicit limits |
 | Offline deterministic tests | SDK fakes vary | `ScriptedChatClient`, scripted embeddings, offline provider HTTP contract fixtures |
-| Optional DI, no gateway | Varies | Core has no DI dependency; DI is a separate package |
+| Optional DI, no gateway | Varies | Core has no DI dependency; DI helper is a separate module inside the same package |
 
 Agent Framework and Semantic Kernel offer much broader agent/planning/memory features. Synapse deliberately does not compete with them as an agent runtime. LLMConnect, LiteLLM, OpenRouter and similar gateways/routers offer central routing/proxying and provider catalogs; Synapse keeps routing local in-process and requires no extra data recipient or account. LLamaSharp is focused on local llama.cpp bindings and is not a cloud routing/budget layer. Local LLM runners and gateways remain complementary.
 

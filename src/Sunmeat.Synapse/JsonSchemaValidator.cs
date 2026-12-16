@@ -189,12 +189,12 @@ public static class JsonSchemaValidator
             }
         }
 
-        if (schema.TryGetProperty("minProperties", out var min) && min.TryGetInt32(out var minimum) && value.EnumerateObject().Count() < minimum)
+        if (schema.TryGetProperty("minProperties", out var min) && TryInt32(min, out var minimum) && value.EnumerateObject().Count() < minimum)
         {
             errors.Add(new(path, "The object has fewer properties than minProperties."));
         }
 
-        if (schema.TryGetProperty("maxProperties", out var max) && max.TryGetInt32(out var maximum) && value.EnumerateObject().Count() > maximum)
+        if (schema.TryGetProperty("maxProperties", out var max) && TryInt32(max, out var maximum) && value.EnumerateObject().Count() > maximum)
         {
             errors.Add(new(path, "The object has more properties than maxProperties."));
         }
@@ -214,12 +214,12 @@ public static class JsonSchemaValidator
         }
 
         var count = value.GetArrayLength();
-        if (schema.TryGetProperty("minItems", out var min) && min.TryGetInt32(out var minimum) && count < minimum)
+        if (schema.TryGetProperty("minItems", out var min) && TryInt32(min, out var minimum) && count < minimum)
         {
             errors.Add(new(path, "The array has fewer items than minItems."));
         }
 
-        if (schema.TryGetProperty("maxItems", out var max) && max.TryGetInt32(out var maximum) && count > maximum)
+        if (schema.TryGetProperty("maxItems", out var max) && TryInt32(max, out var maximum) && count > maximum)
         {
             errors.Add(new(path, "The array has more items than maxItems."));
         }
@@ -228,12 +228,12 @@ public static class JsonSchemaValidator
     private static void ValidateString(string value, JsonElement schema, string path, List<JsonSchemaViolation> errors)
     {
         var length = value.EnumerateRunes().Count();
-        if (schema.TryGetProperty("minLength", out var min) && min.TryGetInt32(out var minimum) && length < minimum)
+        if (schema.TryGetProperty("minLength", out var min) && TryInt32(min, out var minimum) && length < minimum)
         {
             errors.Add(new(path, "The string is shorter than minLength."));
         }
 
-        if (schema.TryGetProperty("maxLength", out var max) && max.TryGetInt32(out var maximum) && length > maximum)
+        if (schema.TryGetProperty("maxLength", out var max) && TryInt32(max, out var maximum) && length > maximum)
         {
             errors.Add(new(path, "The string is longer than maxLength."));
         }
@@ -260,32 +260,32 @@ public static class JsonSchemaValidator
 
     private static void ValidateNumber(JsonElement value, JsonElement schema, string path, List<JsonSchemaViolation> errors)
     {
-        if (!value.TryGetDecimal(out var number))
+        if (!TryDecimal(value, out var number))
         {
             return;
         }
 
-        if (schema.TryGetProperty("minimum", out var minimum) && minimum.TryGetDecimal(out var min) && number < min)
+        if (schema.TryGetProperty("minimum", out var minimum) && TryDecimal(minimum, out var min) && number < min)
         {
             errors.Add(new(path, "The number is below minimum."));
         }
 
-        if (schema.TryGetProperty("maximum", out var maximum) && maximum.TryGetDecimal(out var max) && number > max)
+        if (schema.TryGetProperty("maximum", out var maximum) && TryDecimal(maximum, out var max) && number > max)
         {
             errors.Add(new(path, "The number is above maximum."));
         }
 
-        if (schema.TryGetProperty("exclusiveMinimum", out var exclusiveMin) && exclusiveMin.TryGetDecimal(out var emin) && number <= emin)
+        if (schema.TryGetProperty("exclusiveMinimum", out var exclusiveMin) && TryDecimal(exclusiveMin, out var emin) && number <= emin)
         {
             errors.Add(new(path, "The number is not above exclusiveMinimum."));
         }
 
-        if (schema.TryGetProperty("exclusiveMaximum", out var exclusiveMax) && exclusiveMax.TryGetDecimal(out var emax) && number >= emax)
+        if (schema.TryGetProperty("exclusiveMaximum", out var exclusiveMax) && TryDecimal(exclusiveMax, out var emax) && number >= emax)
         {
             errors.Add(new(path, "The number is not below exclusiveMaximum."));
         }
 
-        if (schema.TryGetProperty("multipleOf", out var multiple) && multiple.TryGetDecimal(out var step) && step > 0 && number % step != 0)
+        if (schema.TryGetProperty("multipleOf", out var multiple) && TryDecimal(multiple, out var step) && step > 0 && number % step != 0)
         {
             errors.Add(new(path, "The number is not a multiple of multipleOf."));
         }
@@ -297,7 +297,7 @@ public static class JsonSchemaValidator
         "array" => value.ValueKind == JsonValueKind.Array,
         "string" => value.ValueKind == JsonValueKind.String,
         "number" => value.ValueKind == JsonValueKind.Number,
-        "integer" => value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number) && number == decimal.Truncate(number),
+        "integer" => value.ValueKind == JsonValueKind.Number && TryDecimal(value, out var number) && number == decimal.Truncate(number),
         "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
         "null" => value.ValueKind == JsonValueKind.Null,
         _ => true
@@ -339,4 +339,26 @@ public static class JsonSchemaValidator
 
     private static string EscapePointer(string segment) =>
         segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+
+    private static bool TryInt32(JsonElement element, out int value)
+    {
+        if (element.ValueKind == JsonValueKind.Number)
+        {
+            return element.TryGetInt32(out value);
+        }
+
+        value = 0;
+        return false;
+    }
+
+    private static bool TryDecimal(JsonElement element, out decimal value)
+    {
+        if (element.ValueKind == JsonValueKind.Number)
+        {
+            return element.TryGetDecimal(out value);
+        }
+
+        value = 0;
+        return false;
+    }
 }

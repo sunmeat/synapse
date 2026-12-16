@@ -29,30 +29,22 @@ No mandatory dependency injection. No mandatory gateway. No hidden paid request.
 
 ## Install
 
-The package IDs below are the intended NuGet IDs. Until publication, build and consume the local feed:
+One package contains the core and every provider adapter, the DI helper and the testing toolkit. After publication, install it with one command:
+
+```shell
+dotnet add package Sunmeat.Synapse
+```
+
+Until separate publication authorization, build and consume the local feed from the repository root:
 
 ```powershell
 dotnet restore Sunmeat.Synapse.sln
 dotnet build Sunmeat.Synapse.sln -c Release --no-restore
-dotnet pack Sunmeat.Synapse.sln -c Release --no-build -o artifacts
+python scripts/pack-all.py artifacts
 dotnet add package Sunmeat.Synapse --version 1.0.0 --source ./artifacts
 ```
 
-After the packages are separately authorized and published to NuGet, the ordinary commands are:
-
-```shell
-dotnet add package Sunmeat.Synapse --version 1.0.0
-dotnet add package Sunmeat.Synapse.OpenAI --version 1.0.0
-dotnet add package Sunmeat.Synapse.Anthropic --version 1.0.0
-dotnet add package Sunmeat.Synapse.Google --version 1.0.0
-dotnet add package Sunmeat.Synapse.Ollama --version 1.0.0
-dotnet add package Sunmeat.Synapse.OpenAICompatible --version 1.0.0
-dotnet add package Sunmeat.Synapse.XAI --version 1.0.0
-dotnet add package Sunmeat.Synapse.DependencyInjection --version 1.0.0
-dotnet add package Sunmeat.Synapse.Testing --version 1.0.0
-```
-
-Core has one runtime dependency: `Microsoft.Extensions.AI.Abstractions` 11.1.0. Install only the provider module you use.
+There are **no separate `Sunmeat.Synapse.*` NuGet dependencies**. The unified package carries all nine module assemblies and their XML documentation; provider SDKs, `Microsoft.Extensions.AI.Abstractions`, and the optional DI abstractions are third-party dependencies resolved transitively. Existing provider namespaces such as `Sunmeat.Synapse.OpenAI` remain for API compatibility.
 
 ## Offline quick start
 
@@ -110,7 +102,7 @@ await using var ai = Synapse.Create()
     .Build();
 ```
 
-The Ollama package speaks the native `/api/chat`, `/api/embed`, and NDJSON endpoints. Start the server and install your model separately; Synapse never downloads weights, launches a server, or opens a listener. Only loopback endpoints are classified `Local`; a remote HTTPS Ollama endpoint is `Remote`.
+The Ollama adapter speaks the native `/api/chat`, `/api/embed`, and NDJSON endpoints. Start the server and install your model separately; Synapse never downloads weights, launches a server, or opens a listener. Only loopback endpoints are classified `Local`; a remote HTTPS Ollama endpoint is `Remote`.
 
 `UseOpenAICompatible(alias, endpoint, model, options)` targets a verified Chat Completions subset. It requires the complete API base (for example `http://localhost:1234/v1`), never adds a second `/v1`, and defaults capabilities conservatively to chat, streaming, and usage reporting. See [OpenAI-compatible profiles](https://github.com/sunmeat/synapse/blob/main/docs/providers/openai-compatible.md).
 
@@ -310,6 +302,24 @@ Console.WriteLine($"spent today {snapshot.SpentToday}, reserved {snapshot.Reserv
 
 Before a provider call, Synapse reserves a conservative upper estimate using caller prices, the message/tool schema byte upper bound, and `MaxOutputTokens` (or an explicit `CostReservation`). Unknown price or unbounded output is denied in strict mode. Reservations reconcile against reported usage; missing usage or ambiguous failures charge the reservation conservatively, and `Cost` stays unknown rather than zero. The ledger is process-local and USD-only. It is not a provider billing cap: provider rules, canceled work, or usage above a bound can exceed an estimate. See [pricing](https://github.com/sunmeat/synapse/blob/main/docs/pricing.md), [usage](https://github.com/sunmeat/synapse/blob/main/docs/usage.md), and [budgets](https://github.com/sunmeat/synapse/blob/main/docs/budgets.md).
 
+## Rate limiting
+
+```csharp
+await using var limited = Synapse.Create()
+    .UseChatClient(pricedDescriptor, chatClient)
+    .RateLimit(rate => rate
+        .Requests(60, TimeSpan.FromMinutes(1))
+        .MaxConcurrent(8)
+        .Provider("fixture", provider => provider.MaxConcurrent(4))
+        .Model("primary", model => model.Requests(20, TimeSpan.FromMinutes(1)))
+        .PerTenant())
+    .Build();
+
+var answer = await limited.AskAsync("Hello", new SynapseRequestOptions { RateLimitPartition = "tenant-a" });
+```
+
+The local limiter supports sliding-window request limits, per-provider and per-model scopes, simultaneous-attempt ceilings, and optional per-tenant buckets. Retries, fallback and automatic tool rounds each acquire a fresh request permit; streaming holds its concurrency permit until the enumerator is disposed. Waiting honors the operation deadline and caller cancellation. With `PerTenant()` a non-empty, application-verified `RateLimitPartition` is required and the number of distinct partitions is bounded (default 1024). Limits are process-local state, not a cross-node quota or provider invoice guard. See [rate limits](https://github.com/sunmeat/synapse/blob/main/docs/rate-limits.md).
+
 ## Prompt templates
 
 ```csharp
@@ -374,7 +384,7 @@ app.MapPost("/ask", async (AskRequest request, ISynapseClient ai, CancellationTo
     Results.Text(await ai.AskAsync(request.Prompt, cancellationToken: ct)));
 ```
 
-`AddSynapse` registers one singleton owned and disposed by the container and exposes the same instance as `SynapseClient`, `ISynapseClient`, and `IChatClient`. Keyed overloads are available. The core package does not reference DI. No `BuildServiceProvider` call occurs during registration. See [dependency injection](https://github.com/sunmeat/synapse/blob/main/docs/dependency-injection.md) and the authenticated, body-limited [ASP.NET Core example](https://github.com/sunmeat/synapse/blob/main/examples/AspNetCore/Program.cs).
+`AddSynapse` registers one singleton owned and disposed by the container and exposes the same instance as `SynapseClient`, `ISynapseClient`, and `IChatClient`. Keyed overloads are available. The core assembly does not reference DI. No `BuildServiceProvider` call occurs during registration. See [dependency injection](https://github.com/sunmeat/synapse/blob/main/docs/dependency-injection.md) and the authenticated, body-limited [ASP.NET Core example](https://github.com/sunmeat/synapse/blob/main/examples/AspNetCore/Program.cs).
 
 ## Diagnostics
 
@@ -393,27 +403,29 @@ await using var ai = Synapse.FromChatClient(fake, ownsClient: true);
 Assert.Equal("Hello from the test model.", await ai.AskAsync("Hello"));
 ```
 
-The testing package includes deterministic queued responses, streaming deltas, partial-stream errors, synthetic usage, and a scripted embedding generator. Request content is redacted unless `RecordContent()` is called. Provider contract tests use replayable in-memory HTTP transports, never live accounts. See [testing](https://github.com/sunmeat/synapse/blob/main/docs/testing.md).
+The Testing module includes deterministic queued responses, streaming deltas, partial-stream errors, synthetic usage, and a scripted embedding generator. Request content is redacted unless `RecordContent()` is called. Provider contract tests use replayable in-memory HTTP transports, never live accounts. See [testing](https://github.com/sunmeat/synapse/blob/main/docs/testing.md).
 
 ## Available packages
 
-| Package | Purpose | Runtime dependencies |
-| --- | --- | --- |
-| [Sunmeat.Synapse](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse) | Core, routing, policy, budgets, structured output, tools, cache, sessions | Microsoft.Extensions.AI.Abstractions |
-| [Sunmeat.Synapse.OpenAI](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.OpenAI) | Official OpenAI SDK adapter (Chat Completions) | OpenAI, Microsoft.Extensions.AI.OpenAI |
-| [Sunmeat.Synapse.Anthropic](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Anthropic) | Official Anthropic SDK adapter (Messages) | Anthropic |
-| [Sunmeat.Synapse.Google](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Google) | Gemini Developer API via official Google GenAI SDK | Google.GenAI |
-| [Sunmeat.Synapse.Ollama](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Ollama) | Native Ollama chat, streaming, tools, JSON format, embeddings | Microsoft.Extensions.AI.Abstractions only |
-| [Sunmeat.Synapse.OpenAICompatible](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.OpenAICompatible) | Explicit verified Chat Completions endpoint profile | OpenAI, Microsoft.Extensions.AI.OpenAI |
-| [Sunmeat.Synapse.XAI](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.XAI) | xAI profile over the shared compatible transport | OpenAICompatible |
-| [Sunmeat.Synapse.DependencyInjection](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.DependencyInjection) | Optional singleton/keyed Microsoft DI registration | DI abstractions |
-| [Sunmeat.Synapse.Testing](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Testing) | Scripted chat/embedding test doubles | Core + AI abstractions |
+One NuGet package, version **1.0.0**, targets `net8.0`, `net9.0`, `net10.0`, and `net11.0`. The table lists assemblies and namespaces **inside** that package, not separately installable packages.
 
-All package versions are **1.0.0**. See [packages](https://github.com/sunmeat/synapse/blob/main/docs/packages.md) for targets and scope. OpenTelemetry, Prompts, Retrieval, audio/image/video, MCP, distributed ledgers, and a hosted gateway are roadmap items, not empty packages.
+| Module inside Sunmeat.Synapse | Purpose |
+| --- | --- |
+| [Sunmeat.Synapse](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse) | Core API, routing, privacy, rate limits, budgets, structured output, tools, cache, sessions, prompts, diagnostics |
+| [Sunmeat.Synapse.OpenAI](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.OpenAI) | Official OpenAI SDK adapter (Chat Completions) |
+| [Sunmeat.Synapse.Anthropic](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Anthropic) | Official Anthropic SDK adapter (Messages) |
+| [Sunmeat.Synapse.Google](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Google) | Gemini Developer API via official Google GenAI SDK |
+| [Sunmeat.Synapse.Ollama](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Ollama) | Native Ollama chat, streaming, tools, JSON format, embeddings, images |
+| [Sunmeat.Synapse.OpenAICompatible](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.OpenAICompatible) | Explicit verified Chat Completions endpoint profile |
+| [Sunmeat.Synapse.XAI](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.XAI) | xAI profile over the shared compatible transport |
+| [Sunmeat.Synapse.DependencyInjection](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.DependencyInjection) | Optional singleton/keyed Microsoft DI registration |
+| [Sunmeat.Synapse.Testing](https://github.com/sunmeat/synapse/tree/main/src/Sunmeat.Synapse.Testing) | Scripted chat/embedding test doubles |
+
+Third-party runtime dependencies are `Microsoft.Extensions.AI.Abstractions` 11.1.0, `Microsoft.Extensions.AI.OpenAI` 11.1.0, `Microsoft.Extensions.DependencyInjection.Abstractions` 10.0.16, `OpenAI` 2.15.0, `Anthropic` 13.21.0, and `Google.GenAI` 2.5.0. There is no dependency on any other `Sunmeat.Synapse.*` package. See [packages](https://github.com/sunmeat/synapse/blob/main/docs/packages.md) for the assembly list and TFM details. OpenTelemetry, Retrieval, audio/image/video generation, MCP, distributed ledgers, and a hosted gateway remain roadmap items.
 
 ## Compatibility
 
-All library packages compile for `net8.0`, `net9.0`, `net10.0`, and `net11.0` with SDK 11.0.101. Local tests ran on .NET 9, 10, and 11 because this machine has no .NET 8 runtime. GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) on commit `a4dd026` passed format/build/tests/examples/README/pack/isolated package validation on Ubuntu, Windows, and macOS with .NET 8–11 runtimes installed (including the net8 test leg). Local verification was Windows 11 x64 with SDK 11.0.101.
+The library package compiles for `net8.0`, `net9.0`, `net10.0`, and `net11.0` with SDK 11.0.101. Local tests ran on .NET 9, 10, and 11 because this machine initially had no .NET 8 runtime; a local .NET 8 runtime was later installed for the isolated package consumer. GitHub Actions CI run [49604245160](https://github.com/sunmeat/synapse/actions/runs/49604245160) on commit `a4dd026` passed format/build/tests/examples/README/pack/isolated package validation on Ubuntu, Windows, and macOS with .NET 8–11 runtimes installed (including the net8 test leg). This CI evidence predates the unified-package refactor; its final run is recorded in the release checklist after the refactor.
 
 | Area | Status on 2026-12-15 |
 | --- | --- |

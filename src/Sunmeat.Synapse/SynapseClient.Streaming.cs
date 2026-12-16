@@ -31,7 +31,7 @@ public sealed partial class SynapseClient
         ThrowIfDisposed();
         options ??= new SynapseRequestOptions();
         RequestValidation.Validate(options);
-        if (options.ToolExecution == ToolExecutionMode.Auto && options.Tools is { Count: > 0 })
+        if (options.ToolExecution == ToolExecutionMode.Auto)
         {
             throw new SynapseException(FailureKind.CapabilityUnsupported, "Automatic tool execution is not supported with streaming.");
         }
@@ -63,9 +63,12 @@ public sealed partial class SynapseClient
 
         await WaitForAdmissionAsync(deadline.Token, cancellationToken).ConfigureAwait(false);
         BudgetLedger.Reservation? reservation = null;
+        IDisposable? rateLease = null;
         var started = timeProvider.GetTimestamp();
         try
         {
+            rateLease = await AcquireRateLimitAsync(descriptor, options.RateLimitPartition, deadline.Token, cancellationToken)
+                .ConfigureAwait(false);
             var attemptOptions = chatOptions?.Clone() ?? new ChatOptions();
             AddRequestTools(attemptOptions, options.Tools);
             ValidateContextWindow(descriptor, binding.TokenEstimator, prepared, attemptOptions);
@@ -214,6 +217,7 @@ public sealed partial class SynapseClient
         }
         finally
         {
+            rateLease?.Dispose();
             reservation?.Dispose();
             concurrency.Release();
         }

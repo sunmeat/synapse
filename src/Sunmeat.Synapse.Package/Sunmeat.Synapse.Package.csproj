@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+    <AssemblyName>Sunmeat.Synapse.Package</AssemblyName>
+    <RootNamespace>Sunmeat.Synapse.Package</RootNamespace>
+    <Version>1.0.0</Version>
+    <PackageId>Sunmeat.Synapse</PackageId>
+    <Authors>Oleksandr Zahoruiko</Authors>
+    <Company>sunmeat.dev</Company>
+    <Title>Sunmeat.Synapse</Title>
+    <Description>Universal AI integration for .NET: one library with OpenAI, Anthropic Claude, Google Gemini, xAI Grok, Ollama and OpenAI-compatible adapters, deterministic routing, streaming, structured output, embeddings, tool calling, sessions, prompt templates, caching, rate limits, budgets, retry/fallback and diagnostics. Interoperable with Microsoft.Extensions.AI; no mandatory DI container.</Description>
+    <PackageProjectUrl>https://sunmeat.dev/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/sunmeat/synapse</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>synapse.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>ai;llm;chat;streaming;structured-output;tools;embeddings;routing;budget;rate-limiting;dotnet;openai;anthropic;claude;gemini;google;xai;grok;ollama;openai-compatible;sunmeat;synapse</PackageTags>
+    <Copyright>Copyright © 2026 Oleksandr Zahoruiko (sunmeat.dev)</Copyright>
+    <PackageReleaseNotes>1.0.0 - repository review build, not yet published. One package with all core and provider adapter assemblies. Adds safe local request/parallel rate limits, expanded provider vision/reasoning contract tests, and a core coverage quality gate. MIT licensed; see README and CHANGELOG. Publication requires separate release authorization.</PackageReleaseNotes>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeSynapseModuleAssets</TargetsForTfmSpecificBuildOutput>
+    <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);IncludeSynapseModuleSymbols</TargetsForTfmSpecificDebugSymbolsInPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sunmeat.Synapse/Sunmeat.Synapse.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sunmeat.Synapse.OpenAI/Sunmeat.Synapse.OpenAI.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sunmeat.Synapse.Anthropic/Sunmeat.Synapse.Anthropic.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sunmeat.Synapse.Google/Sunmeat.Synapse.Google.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sunmeat.Synapse.XAI/Sunmeat.Synapse.XAI.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sunmeat.Synapse.Ollama/Sunmeat.Synapse.Ollama.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sunmeat.Synapse.OpenAICompatible/Sunmeat.Synapse.OpenAICompatible.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sunmeat.Synapse.DependencyInjection/Sunmeat.Synapse.DependencyInjection.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Sunmeat.Synapse.Testing/Sunmeat.Synapse.Testing.csproj" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="OpenAI" />
+    <PackageReference Include="Anthropic" />
+    <PackageReference Include="Google.GenAI" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
+    <None Include="../../README.md;../../README.uk.md;../../LICENSE;../../THIRD-PARTY-NOTICES.md;../../CHANGELOG.md;../../docs/synapse.png" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <Target Name="IncludeSynapseModuleAssets" DependsOnTargets="BuildOnlySettings;ResolveReferences">
+    <ItemGroup>
+      <_SynapsePackagingOwnOutput Include="@(BuiltProjectOutputGroupOutput)" Condition="'%(Filename)' == 'Sunmeat.Synapse.Package'" />
+      <BuiltProjectOutputGroupOutput Remove="@(_SynapsePackagingOwnOutput)" />
+      <_SynapseModuleAsset Include="@(ReferenceCopyLocalPaths)"
+                           Condition="'%(ReferenceCopyLocalPaths.FileName)' == 'Sunmeat.Synapse' Or $([System.String]::Copy('%(ReferenceCopyLocalPaths.FileName)').StartsWith('Sunmeat.Synapse.'))" />
+      <BuildOutputInPackage Include="@(_SynapseModuleAsset)"
+                            Condition="'%(Extension)' == '.dll' Or '%(Extension)' == '.xml'">
+        <TargetPath>%(Filename)%(Extension)</TargetPath>
+        <FinalOutputPath>%(FullPath)</FinalOutputPath>
+        <TargetFramework>$(TargetFramework)</TargetFramework>
+      </BuildOutputInPackage>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="IncludeSynapseModuleSymbols" DependsOnTargets="BuildOnlySettings;ResolveReferences">
+    <ItemGroup>
+      <_SynapseModuleSymbol Include="@(ReferenceCopyLocalPaths)"
+                            Condition="'%(Extension)' == '.pdb' And ('%(FileName)' == 'Sunmeat.Synapse' Or $([System.String]::Copy('%(FileName)').StartsWith('Sunmeat.Synapse.')))" />
+      <TfmSpecificDebugSymbolsFile Include="@(_SynapseModuleSymbol)">
+        <TargetPath>%(Filename).pdb</TargetPath>
+        <FinalOutputPath>%(FullPath)</FinalOutputPath>
+        <TargetFramework>$(TargetFramework)</TargetFramework>
+      </TfmSpecificDebugSymbolsFile>
+    </ItemGroup>
+  </Target>
+</Project>

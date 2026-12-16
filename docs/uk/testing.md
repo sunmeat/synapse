@@ -1,6 +1,6 @@
 # Тестування без ключів і платного inference
 
-`Sunmeat.Synapse.Testing` — окремий пакет, без SDK постачальників, вочевидь синтетичний. `ScriptedChatClient()`: `.Respond(text, inputTokens?, outputTokens?)`, `.Respond(ChatResponse)`, delegate `.Respond(...)`, `.RespondError(exception)`, `.RespondStream(...)`, `.RespondStreamThenError(...)`, `.WithDelay(duration, timeProvider?)`, `.RecordContent()`. Потоки детерміновані; non-stream отримує конкатенацію. Відсутність кроку → `InvalidOperationException`, тож неочікувані виклики видно.
+Модуль `Sunmeat.Synapse.Testing` входить до єдиного пакета `Sunmeat.Synapse`, не містить SDK постачальників і вочевидь синтетичний. `ScriptedChatClient()`: `.Respond(text, inputTokens?, outputTokens?)`, `.Respond(ChatResponse)`, delegate `.Respond(...)`, `.RespondError(exception)`, `.RespondStream(...)`, `.RespondStreamThenError(...)`, `.WithDelay(duration, timeProvider?)`, `.RecordContent()`. Потоки детерміновані; non-stream отримує конкатенацію. Відсутність кроку → `InvalidOperationException`, тож неочікувані виклики видно.
 
 `ScriptedRequest`: index, streaming, roles, message count, cloned options, timestamp і лише за `RecordContent()` — messages. Типово контент прихований. Запис явний і в пам’яті; не вставляйте справжні секрети. `.WithDelay` використовує `TimeProvider`. `ScriptedEmbeddingGenerator` чергує скінченні вектори й фіксує вхід; `.WithInputTokens` задає usage. Тести бачать `CallCount`, `Requests`, options (tools — оголошення, не executable delegates) або власні `HttpMessageHandler`-фікстури.
 

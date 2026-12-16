@@ -1,10 +1,10 @@
-﻿name: Publish NuGet packages (manual, protected)
+name: Publish Sunmeat.Synapse 1.0.0 (manual, protected)
 
 on:
   workflow_dispatch:
     inputs:
       confirm_publish:
-        description: Type PUBLISH 1.0.0 after release review and separate authorization
+        description: Type PUBLISH 1.0.0 after release review and explicit authorization
         required: true
         default: ''
         type: string
@@ -36,7 +36,8 @@ jobs:
           python-version: '3.13'
       - run: dotnet restore Sunmeat.Synapse.sln
       - run: dotnet build Sunmeat.Synapse.sln -c Release --no-restore
-      - run: dotnet test Sunmeat.Synapse.sln -c Release --no-build
+      - run: dotnet test Sunmeat.Synapse.sln -c Release --no-build --collect "XPlat Code Coverage" --results-directory TestResults
+      - run: python scripts/check-coverage.py TestResults
       - run: python scripts/check-readme.py
       - run: python scripts/pack-all.py artifacts
       - run: python scripts/check-package.py artifacts
@@ -44,8 +45,9 @@ jobs:
         with:
           name: verified-nuget-1.0.0
           path: |
-            artifacts/*.nupkg
-            artifacts/*.snupkg
+            artifacts/Sunmeat.Synapse.1.0.0.nupkg
+            artifacts/Sunmeat.Synapse.1.0.0.snupkg
+            artifacts/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7
 
@@ -64,16 +66,41 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 11.0.101
-      - name: Safety gate
+      - name: Safety gates and checksum verification
         env:
           CONFIRM_PUBLISH: ${{ inputs.confirm_publish }}
+          USE_TRUSTED: ${{ vars.NUGET_TRUSTED_PUBLISHING }}
+          NUGET_USER: ${{ secrets.NUGET_USER }}
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
           test "$CONFIRM_PUBLISH" = "PUBLISH 1.0.0"
-          test -n "$NUGET_API_KEY"
-      - name: Push packages to nuget.org
+          test "$(ls artifacts/*.nupkg | wc -l)" = "1"
+          test "$(ls artifacts/*.snupkg | wc -l)" = "1"
+          test -f artifacts/Sunmeat.Synapse.1.0.0.nupkg
+          test -f artifacts/Sunmeat.Synapse.1.0.0.snupkg
+          (cd artifacts && sha256sum -c SHA256SUMS.txt)
+          if [ "$USE_TRUSTED" = "true" ]; then
+            test -n "$NUGET_USER"
+          else
+            test -n "$NUGET_API_KEY"
+          fi
+      - name: NuGet Trusted Publishing login (OIDC -> short-lived API key)
+        id: nuget-login
+        if: vars.NUGET_TRUSTED_PUBLISHING == 'true'
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Push one package via Trusted Publishing
+        if: vars.NUGET_TRUSTED_PUBLISHING == 'true'
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push artifacts/Sunmeat.Synapse.1.0.0.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/Sunmeat.Synapse.1.0.0.snupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Fallback push via encrypted NuGet API key
+        if: vars.NUGET_TRUSTED_PUBLISHING != 'true'
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
-          dotnet nuget push artifacts/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          dotnet nuget push artifacts/*.snupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/Sunmeat.Synapse.1.0.0.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/Sunmeat.Synapse.1.0.0.snupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

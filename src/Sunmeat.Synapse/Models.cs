@@ -338,6 +338,11 @@ public sealed record SynapseRequestOptions
 
     /// <summary>Application-verified tenant partition used for cache isolation. Never taken from model output.</summary>
     public string? CachePartition { get; init; }
+
+    /// <summary>
+    /// Application-verified tenant partition for local rate-limit buckets. Required when the limiter uses PerTenant.
+    /// </summary>
+    public string? RateLimitPartition { get; init; }
 }
 
 internal static class RequestValidation
@@ -401,6 +406,11 @@ internal static class RequestValidation
             (string.IsNullOrWhiteSpace(options.CachePartition) || options.CachePartition.Length > 256))
         {
             throw new ArgumentException("Cached requests require an explicit tenant partition of at most 256 characters.", nameof(options));
+        }
+
+        if (options.RateLimitPartition is { } partition && (string.IsNullOrWhiteSpace(partition) || partition.Length > 128))
+        {
+            throw new ArgumentException("RateLimitPartition must be non-empty and at most 128 characters when supplied.", nameof(options));
         }
     }
 }

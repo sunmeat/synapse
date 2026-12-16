@@ -1,6 +1,6 @@
 # OpenAI-сумісні кінцеві точки
 
-Пакет `Sunmeat.Synapse.OpenAICompatible` 1.0.0 підтримує явно перевірену підмножину Chat Completions через офіційний транспорт OpenAI SDK (повтори вимкнено). Це не гарантія для кожного OpenAI-сумісного сервера.
+Модуль `Sunmeat.Synapse.OpenAICompatible` у єдиному пакеті `Sunmeat.Synapse` 1.0.0 підтримує явно перевірену підмножину Chat Completions через офіційний транспорт OpenAI SDK (повтори вимкнено). Це не гарантія для кожного OpenAI-сумісного сервера.
 
 ```csharp
 using Sunmeat.Synapse.OpenAICompatible;

@@ -1,6 +1,6 @@
 # OpenAI-compatible endpoints
 
-Package `Sunmeat.Synapse.OpenAICompatible` 1.0.0 supports an explicitly verified subset of Chat Completions servers using the official OpenAI SDK transport (with retries disabled). It is not a guarantee that every OpenAI-compatible server works.
+Module `Sunmeat.Synapse.OpenAICompatible` inside the unified `Sunmeat.Synapse` 1.0.0 package supports an explicitly verified subset of Chat Completions servers using the official OpenAI SDK transport (with retries disabled). It is not a guarantee that every OpenAI-compatible server works.
 
 ```csharp
 using Sunmeat.Synapse.OpenAICompatible;

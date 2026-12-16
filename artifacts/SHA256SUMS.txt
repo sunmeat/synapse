@@ -1,0 +1,2 @@
+fe32167b8a214585895fa7c895df31d9d4bcb84ec96b38fd5c9c31ff3c2d751f  Sunmeat.Synapse.1.0.0.nupkg
+93327bcdfe202539c8611d0d5f2ba6e2e774227821053a4cb5edb9e9be0d5718  Sunmeat.Synapse.1.0.0.snupkg

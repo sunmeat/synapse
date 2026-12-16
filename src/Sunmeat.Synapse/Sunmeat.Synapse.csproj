@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
-    <IsPackable>true</IsPackable>
+    <IsPackable>false</IsPackable>
     <Version>1.0.0</Version>
-    <PackageId>Sunmeat.Synapse</PackageId>
+    <PackageId>Sunmeat.Synapse.Core.Internal</PackageId>
     <Authors>Oleksandr Zahoruiko</Authors>
     <Company>sunmeat.dev</Company>
     <Title>Sunmeat.Synapse</Title>

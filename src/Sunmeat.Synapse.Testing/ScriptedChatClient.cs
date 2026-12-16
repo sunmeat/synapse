@@ -175,7 +175,7 @@ public sealed class ScriptedChatClient : IChatClient
         return Enqueue(new Step(
             (_, _, _) => Task.FromException<ChatResponse>(error),
             (_, _, _) => Generate(),
-            error));
+            null));
 
         async IAsyncEnumerable<ChatResponseUpdate> Generate()
         {

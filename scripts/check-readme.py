@@ -14,7 +14,7 @@ def fail(message: str) -> None:
     raise SystemExit(1)
 
 
-project = ET.parse(ROOT / "src/Sunmeat.Synapse/Sunmeat.Synapse.csproj")
+project = ET.parse(ROOT / "src/Sunmeat.Synapse.Package/Sunmeat.Synapse.Package.csproj")
 version = project.findtext(".//Version")
 package_id = project.findtext(".//PackageId")
 if (package_id, version) != ("Sunmeat.Synapse", "1.0.0"):
@@ -56,11 +56,7 @@ required = {
         "switches": ["Один API. Увесь інтелект."],
     },
 }
-package_ids = [
-    "Sunmeat.Synapse", "Sunmeat.Synapse.OpenAI", "Sunmeat.Synapse.Anthropic", "Sunmeat.Synapse.Google",
-    "Sunmeat.Synapse.Ollama", "Sunmeat.Synapse.OpenAICompatible", "Sunmeat.Synapse.XAI",
-    "Sunmeat.Synapse.DependencyInjection", "Sunmeat.Synapse.Testing",
-]
+package_ids = ["Sunmeat.Synapse"]
 for name, text in texts.items():
     if not text.startswith("![") or "\n# Sunmeat.Synapse\n" not in text[:400]:
         fail(f"{name}: logo/title must be at the top.")
@@ -73,8 +69,13 @@ for name, text in texts.items():
     for package in package_ids:
         if f"dotnet add package {package} --version {version}" not in text:
             fail(f"{name}: missing install command for {package}.")
-    if re.search(r"dotnet add package (?!Sunmeat\.Synapse(?:\.| ))[A-Za-z]", text):
-        fail(f"{name}: unexpected package install command.")
+    if "dotnet add package Sunmeat.Synapse." in text:
+        fail(f"{name}: separate Sunmeat.Synapse.* package install commands are not allowed.")
+    for line in text.splitlines():
+        if "dotnet add package " in line:
+            stripped = line.strip()
+            if not stripped.startswith("dotnet add package Sunmeat.Synapse"):
+                fail(f"{name}: unexpected package install command: {stripped}")
     prose = re.sub(r"(?ms)^```.*?^```", "", text)
     if re.search(r"</?(?:img|div|span|br|p|details|table|a)\b", prose, re.IGNORECASE):
         fail(f"{name}: raw HTML is not allowed outside fenced code.")
@@ -111,6 +112,8 @@ for relative in english_docs:
     uk = (docs / "uk" / relative).read_text(encoding="utf-8")
     if len(en.strip()) < 120 or len(uk.strip()) < 120:
         fail(f"Documentation page is too short or empty: {relative}")
+    if "dotnet add package Sunmeat.Synapse." in en or "dotnet add package Sunmeat.Synapse." in uk:
+        fail(f"Documentation still instructs installing a separate module package: {relative}")
     if sum(1 for line in en.splitlines() if line.startswith("#")) < 1 or sum(1 for line in uk.splitlines() if line.startswith("#")) < 1:
         fail(f"Documentation page is missing headings: {relative}")
 

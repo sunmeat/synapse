@@ -36,7 +36,7 @@
 | Типізований structured output із локальною перевіркою | Залежить від провайдера/фреймворку | Один API, явний режим, warning при зниженні, шлях помилки схеми, repair у бюджеті |
 | Безпечний opt-in tool loop | Agent frameworks мають ширші цикли | Малий allowlist-цикл з approval callback і лімітами |
 | Офлайн-тести | SDK fakes різняться | `ScriptedChatClient`, scripted embeddings, офлайн HTTP-фікстури |
-| Необов’язковий DI, без шлюзу | Варіюється | Core без DI; DI — окремий пакет |
+| Необов’язковий DI, без шлюзу | Варіюється | Core без DI; DI-хелпер — окремий модуль у тому самому пакеті |
 
 Agent Framework і Semantic Kernel мають значно ширші agent/planning/memory можливості; Synapse свідомо не конкурує як agent runtime. LLMConnect, LiteLLM, OpenRouter та подібні шлюзи дають центральне проксі/маршрутизацію; Synapse маршрутизує локально в процесі й не вимагає додаткового отримувача даних. LLamaSharp фокусується на локальних llama.cpp-біндингах, а не на хмарному routing/budget. Вони залишаються комплементарними.
 

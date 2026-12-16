@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 
 on:
   push:
@@ -43,6 +43,12 @@ jobs:
         run: dotnet build Sunmeat.Synapse.sln -c Release --no-restore
       - name: Offline tests and coverage
         run: dotnet test Sunmeat.Synapse.sln -c Release --no-build --collect "XPlat Code Coverage" --results-directory TestResults
+      - name: Core line and branch coverage gate (Linux)
+        if: runner.os == 'Linux'
+        run: python scripts/check-coverage.py TestResults
+      - name: Dependency vulnerability audit (Linux)
+        if: runner.os == 'Linux'
+        run: dotnet list Sunmeat.Synapse.sln package --vulnerable --include-transitive --no-restore
       - name: Offline quick start from source
         run: dotnet run --project examples/QuickStart -c Release --no-build
       - name: README, funding and bilingual docs checks
@@ -59,6 +65,7 @@ jobs:
           path: |
             artifacts/*.nupkg
             artifacts/*.snupkg
+            artifacts/SHA256SUMS.txt
             TestResults/**/coverage.cobertura.xml
           if-no-files-found: error
           retention-days: 14

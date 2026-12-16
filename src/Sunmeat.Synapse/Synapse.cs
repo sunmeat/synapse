@@ -28,6 +28,7 @@ public sealed class SynapseBuilder
     private RoutingPolicy? routing;
     private FallbackPolicy? fallback;
     private BudgetPolicy? budgetPolicy;
+    private RateLimitPolicy? rateLimitPolicy;
     private int concurrency = 8;
     private CacheConfiguration? cache;
     private TimeProvider timeProvider = TimeProvider.System;
@@ -122,6 +123,17 @@ public sealed class SynapseBuilder
         return this;
     }
 
+    /// <summary>Enables process-local request-window, concurrency, provider/model and tenant-local rate limits.</summary>
+    public SynapseBuilder RateLimit(Action<RateLimitBuilder> configure)
+    {
+        Mutable();
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new RateLimitBuilder();
+        configure(builder);
+        rateLimitPolicy = builder.Build();
+        return this;
+    }
+
     /// <summary>Enables the opt-in bounded exact-response cache. Requests opt in individually.</summary>
     public SynapseBuilder WithCache(int capacity, TimeSpan ttl)
     {
@@ -206,6 +218,21 @@ public sealed class SynapseBuilder
             throw new InvalidOperationException("Every fallback alias must be registered.");
         }
 
+        if (rateLimitPolicy is not null)
+        {
+            if (rateLimitPolicy.ProviderLimits.Keys.Any(provider =>
+                    !registrations.Any(registration =>
+                        string.Equals(registration.Descriptor.Provider, provider, StringComparison.OrdinalIgnoreCase))))
+            {
+                throw new InvalidOperationException("Every provider rate-limit name must match a registered provider.");
+            }
+
+            if (rateLimitPolicy.ModelLimits.Keys.Any(alias => !models.ContainsKey(alias)))
+            {
+                throw new InvalidOperationException("Every model rate-limit alias must be registered.");
+            }
+        }
+
         var ledger = budgetPolicy is null ? null : new BudgetLedger(budgetPolicy, timeProvider);
         built = true;
         return new SynapseClient(
@@ -218,7 +245,8 @@ public sealed class SynapseBuilder
             routing,
             fallback,
             retry,
-            timeProvider);
+            timeProvider,
+            rateLimitPolicy is null ? null : new LocalRateLimiter(rateLimitPolicy, timeProvider));
     }
 
     private void Mutable()

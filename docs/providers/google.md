@@ -1,6 +1,6 @@
 # Google Gemini Developer API
 
-Package `Sunmeat.Synapse.Google` 1.0.0 uses official `Google.GenAI` 2.5.0 with explicit `vertexAI: false`, `enterprise: false`. This is the Gemini Developer API only. Vertex AI differs in authentication, endpoints, regions, projects and terms; it is not configured by this package. `UseGemini` takes a bare model ID (without `models/` or `:generateContent`).
+Module `Sunmeat.Synapse.Google` inside the unified `Sunmeat.Synapse` 1.0.0 package uses official `Google.GenAI` 2.5.0 with explicit `vertexAI: false`, `enterprise: false`. This is the Gemini Developer API only. Vertex AI differs in authentication, endpoints, regions, projects and terms; it is not configured by this package. `UseGemini` takes a bare model ID (without `models/` or `:generateContent`).
 
 ```csharp
 using Sunmeat.Synapse;
