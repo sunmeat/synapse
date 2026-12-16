@@ -8,7 +8,7 @@ Synapse is a modern, modular AI integration library for .NET. Connect cloud and 
 
 No mandatory dependency injection. No mandatory gateway. No hidden paid request. MIT licensed. External AI services may charge for usage.
 
-[![NuGet](https://img.shields.io/badge/NuGet-1.0.0_local_review_build-blue)](https://github.com/sunmeat/synapse/blob/main/artifacts/Sunmeat.Synapse.1.0.0.nupkg)
+[![NuGet](https://img.shields.io/nuget/v/Sunmeat.Synapse?label=NuGet)](https://www.nuget.org/packages/Sunmeat.Synapse/)
 [![CI](https://github.com/sunmeat/synapse/actions/workflows/ci.yml/badge.svg)](https://github.com/sunmeat/synapse/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/sunmeat/synapse/blob/main/LICENSE)
 [![.NET build](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010%20%7C%2011-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
@@ -16,7 +16,7 @@ No mandatory dependency injection. No mandatory gateway. No hidden paid request.
 
 [Українська](https://github.com/sunmeat/synapse/blob/main/README.uk.md)
 
-> **Status:** 1.0.0 is a repository review build. It has **not been published to NuGet**, and no GitHub release has been created. Provider adapters are fixture-verified offline; live access and spending were not authorized. See [compatibility](https://github.com/sunmeat/synapse/blob/main/docs/compatibility.md) for the evidence matrix.
+> **Status:** version 1.0.0 is published on [NuGet](https://www.nuget.org/packages/Sunmeat.Synapse/). Provider adapters are fixture-verified offline; this does not imply live verification of all services. See [compatibility](docs/compatibility.md) for the evidence matrix.
 
 ## Why Synapse
 
@@ -29,13 +29,13 @@ No mandatory dependency injection. No mandatory gateway. No hidden paid request.
 
 ## Install
 
-One package contains the core and every provider adapter, the DI helper and the testing toolkit. After publication, install it with one command:
+One package contains the core and every provider adapter, the DI helper and the testing toolkit. Install it from NuGet with one command:
 
 ```shell
 dotnet add package Sunmeat.Synapse
 ```
 
-Until separate publication authorization, build and consume the local feed from the repository root:
+Alternatively, build and consume a local feed from the repository root:
 
 ```powershell
 dotnet restore Sunmeat.Synapse.sln
@@ -474,9 +474,9 @@ The benchmark project is offline and synthetic. `WrapperBenchmarks` compares a d
 
 ## Ecosystem
 
-Independent .NET libraries sharing a simple-API, modular, open-source philosophy. Status checked on 2026-12-15 against the GitHub repository and NuGet registration.
+Independent .NET libraries sharing a simple-API, modular, open-source philosophy.
 
-| Library | Purpose | Verified status |
+| Library | Purpose | NuGet / Status |
 | --- | --- | --- |
 | [Sunmeat.Prism](https://github.com/sunmeat/prism) | Serialization and format conversion | NuGet 1.0.2 |
 | [Sunmeat.Pulse](https://github.com/sunmeat/pulse) | Structured logging | NuGet 1.0.0 |
@@ -489,11 +489,11 @@ Independent .NET libraries sharing a simple-API, modular, open-source philosophy
 | [Sunmeat.Vault](https://github.com/sunmeat/vault) | Secure secret storage | NuGet 1.0.0 |
 | [Sunmeat.Nexus](https://github.com/sunmeat/nexus) | HTTP and API communication | NuGet 1.0.0 |
 | [Sunmeat.Portal](https://github.com/sunmeat/portal) | File systems and storage | NuGet 1.0.0 |
-| [Sunmeat.Scribe](https://github.com/sunmeat/scribe) | Document generation | Repository exists; no NuGet package found on 2026-12-15 |
-| [Sunmeat.Flux](https://github.com/sunmeat/flux) | Mediator, CQRS and event bus | NuGet 1.0.0 |
-| [Sunmeat.Synapse](https://github.com/sunmeat/synapse) **this project** | Universal AI integration and routing | Repository review build 1.0.0; not published |
+| [Sunmeat.Scribe](https://github.com/sunmeat/scribe) | Document generation | In development; not published |
+| [Sunmeat.Flux](https://github.com/sunmeat/flux) | Mediator, CQRS and event bus | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Flux/) |
+| [Sunmeat.Synapse](https://github.com/sunmeat/synapse) **this project** | Universal AI integration and routing | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Synapse/) |
 
-Synapse has no mandatory dependency on any other Sunmeat package. Published package versions are external facts verified on the date above and may change. See [ecosystem](https://github.com/sunmeat/synapse/blob/main/docs/ecosystem.md).
+Synapse has no mandatory dependency on any other Sunmeat package. Package versions may change. [Ecosystem website](https://sunmeat.dev/dotnet) · [All published packages](https://www.nuget.org/profiles/sunmeat).
 
 ---
 
