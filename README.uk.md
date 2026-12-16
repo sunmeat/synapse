@@ -489,7 +489,7 @@ Assert.Equal("Hello from the test model.", await ai.AskAsync("Hello"));
 | [Sunmeat.Vault](https://github.com/sunmeat/vault) | Безпечне сховище секретів | NuGet 1.0.0 |
 | [Sunmeat.Nexus](https://github.com/sunmeat/nexus) | HTTP та API-комунікація | NuGet 1.0.0 |
 | [Sunmeat.Portal](https://github.com/sunmeat/portal) | Файлові системи й сховища | NuGet 1.0.0 |
-| [Sunmeat.Scribe](https://github.com/sunmeat/scribe) | Генерація документів | У розробці; не опубліковано |
+| [Sunmeat.Scribe](https://github.com/sunmeat/scribe) | Створення та обробка документів | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Scribe/1.0.0) |
 | [Sunmeat.Flux](https://github.com/sunmeat/flux) | Mediator, CQRS та event bus | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Flux/) |
 | [Sunmeat.Synapse](https://github.com/sunmeat/synapse) **цей проєкт** | Універсальна AI-інтеграція й маршрутизація | [NuGet 1.0.0](https://www.nuget.org/packages/Sunmeat.Synapse/) |
 
